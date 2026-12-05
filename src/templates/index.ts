@@ -1,7 +1,7 @@
 import { faithful2026 } from "./faithful-2026";
 import type { StripTemplate } from "./types";
 
-export type { PhotoSlot, StripTemplate } from "./types";
+export type { PhotoSlot, QrSpot, StripTemplate } from "./types";
 export { templatePixelSize } from "./types";
 
 /**

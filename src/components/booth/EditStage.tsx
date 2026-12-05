@@ -9,7 +9,9 @@ import { PAPER_MODES, printStrip, type PaperMode } from "@/lib/print/printStrip"
 import { renderStripGif } from "@/lib/gif/stripGif";
 import { finishSession, GIF_FILE, sessionFile, STRIP_FILE } from "@/lib/session/finish";
 import { BACKUP_LABELS } from "@/lib/storage/backup";
-import type { SessionRecord } from "@/lib/storage/db";
+import { getSession, type SessionRecord } from "@/lib/storage/db";
+import { onUploadChange, uploadNow } from "@/lib/drive/uploader";
+import { drawQrCanvas } from "@/lib/strip/qr";
 
 interface Props {
   template: StripTemplate;
@@ -28,6 +30,19 @@ interface Props {
 }
 
 const PREVIEW_SCALE = 0.3;
+
+/** Big on-screen QR so guests can scan their link straight away. */
+function ScreenQr({ url }: { url: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => drawQrCanvas(ref.current!, url), [url]);
+  return <canvas ref={ref} className="screen-qr" width={240} height={240} aria-label="QR code for your photos" />;
+}
+
+const UPLOAD_STATUS: Record<SessionRecord["upload"]["status"], { cls: string; text: string }> = {
+  waiting: { cls: "wait", text: "Uploading to Google Drive…" },
+  failed: { cls: "warn", text: "Not uploaded yet, will keep trying" },
+  uploaded: { cls: "ok", text: "Uploaded to Google Drive" },
+};
 
 /** Small live preview of a template filled with the guest's photos. */
 function TemplatePreview({ template, photos, adjusts }: { template: StripTemplate; photos: Photo[]; adjusts: PhotoAdjust[] }) {
@@ -71,8 +86,20 @@ export default function EditStage({
   const thumbnails = useMemo(() => photos.map((p) => p.toDataURL("image/jpeg", 0.6)), [photos]);
 
   useEffect(() => {
-    renderStrip(canvasRef.current!.getContext("2d")!, template, photos, adjusts, { selected: locked ? null : selected });
-  }, [template, photos, adjusts, selected, locked]);
+    renderStrip(canvasRef.current!.getContext("2d")!, template, photos, adjusts, {
+      selected: locked ? null : selected,
+      qr: session?.qrUrl,
+    });
+  }, [template, photos, adjusts, selected, locked, session?.qrUrl]);
+
+  // Follow the background upload of this session.
+  const sessionId = session?.id;
+  useEffect(() => {
+    if (!sessionId) return;
+    return onUploadChange(() => {
+      void getSession(sessionId).then((s) => s && setSession(s));
+    });
+  }, [sessionId]);
 
   // Latest values for the native listeners below without re-binding them.
   const latest = useRef({ selected, photos, template, locked });
@@ -179,6 +206,7 @@ export default function EditStage({
       try {
         current = await finishSession({ template, photos, bursts, adjusts });
         setSession(current);
+        void uploadNow();
       } catch (err) {
         console.error(err);
         setError("Could not save the photos. Nothing was printed. Please try again.");
@@ -238,11 +266,27 @@ export default function EditStage({
           {session && (
             <section className="panel-section">
               <h2 className="panel-title">Session {session.label} saved</h2>
-              <p className="panel-hint">The photos are locked in. You can print more copies or start a new session.</p>
+              {session.qrUrl ? (
+                <div className="screen-qr-wrap">
+                  <ScreenQr url={session.qrUrl} />
+                  <p>
+                    <strong>Scan for your photos</strong>
+                    <br />
+                    The same code is on the printed strip. Photos and the GIF appear within a few minutes.
+                  </p>
+                </div>
+              ) : (
+                <p className="panel-hint">
+                  No QR code on this strip (Google Drive isn&apos;t set up on this booth). The photos are saved and can be
+                  shared later.
+                </p>
+              )}
               <ul className="status-list">
-                <li className="ok">Saved in this browser ({session.files.length} files)</li>
+                <li className="ok">Saved on this laptop ({session.files.length} files)</li>
                 <li className={session.backup.status === "saved" ? "ok" : "warn"}>{BACKUP_LABELS[session.backup.status]}</li>
-                <li className="wait">Waiting to upload to Google Drive</li>
+                <li className={UPLOAD_STATUS[session.upload.status].cls} title={session.upload.lastError}>
+                  {UPLOAD_STATUS[session.upload.status].text}
+                </li>
               </ul>
             </section>
           )}

@@ -8,6 +8,13 @@ export interface PhotoSlot {
   radius?: number;
 }
 
+/** Square where the session's QR code is printed (white box included). Template pixels. */
+export interface QrSpot {
+  x: number;
+  y: number;
+  size: number;
+}
+
 /**
  * A printable photo strip design.
  *
@@ -24,6 +31,8 @@ export interface StripTemplate {
   /** Physical print size. Pixel size is `inches * dpi`. */
   size: { widthIn: number; heightIn: number; dpi: number };
   slots: PhotoSlot[];
+  /** Where to print the QR code linking to the guest's photos. No QR if omitted. */
+  qr?: QrSpot;
   /**
    * CSS font shorthands (e.g. `700 64px "Cinzel"`) used by the draw functions.
    * They are loaded before anything is drawn so canvas text never falls back.

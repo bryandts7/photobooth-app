@@ -218,6 +218,37 @@ input[type="range"] {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+.text-input.wide {
+  width: auto;
+  flex: 1;
+  min-width: 200px;
+  text-transform: none;
+  font-weight: 500;
+  font-size: 15px;
+}
+.select {
+  font: inherit;
+  flex: 1;
+  min-width: 200px;
+  padding: 9px 12px;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.admin-subtitle {
+  font-size: 15px;
+  margin-top: 6px;
+}
+.admin-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.admin a {
+  color: var(--focus);
+}
 .btn-link.inline {
   padding: 0;
   font-size: inherit;
@@ -282,6 +313,9 @@ input[type="range"] {
 }
 .session-table td small {
   display: block;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--text-muted);
 }
 .session-table td.ok {
@@ -632,6 +666,31 @@ input[type="range"] {
 .panel-note {
   color: var(--gold);
   text-align: center;
+}
+
+.screen-qr-wrap {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 14px;
+  background: var(--surface-2);
+  border-radius: 12px;
+}
+.screen-qr {
+  flex: none;
+  width: 132px;
+  height: 132px;
+  image-rendering: pixelated;
+  border-radius: 6px;
+}
+.screen-qr-wrap p {
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+.screen-qr-wrap strong {
+  font-size: 17px;
+  color: var(--text);
 }
 
 .status-list {

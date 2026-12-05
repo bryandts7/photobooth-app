@@ -21,7 +21,21 @@ export interface SessionRecord {
   createdAt: number;
   files: SessionFile[];
   backup: { status: BackupStatus; error?: string };
-  upload: { status: "waiting" | "uploaded" | "failed"; attempts: number; lastError?: string; uploadedAt?: number };
+  /** Drive event folder the session uploads into (the event chosen when it was saved). */
+  eventFolderId?: string;
+  /** Drive folder for this session: a reserved ID, so the QR works before upload. */
+  driveFolderId?: string;
+  /** Link printed as a QR code on the strip. */
+  qrUrl?: string;
+  upload: {
+    status: "waiting" | "uploaded" | "failed";
+    attempts: number;
+    lastError?: string;
+    uploadedAt?: number;
+    folderCreated?: boolean;
+    /** Drive file ID per uploaded file name, so retries don't upload twice. */
+    fileIds?: Record<string, string>;
+  };
 }
 
 interface BoothDB extends DBSchema {

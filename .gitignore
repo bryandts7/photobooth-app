@@ -32,6 +32,10 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
+
+# Google sign-in token saved by local development (never commit)
+/.booth-secrets/
 
 # vercel
 .vercel

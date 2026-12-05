@@ -7,6 +7,7 @@ import { DEFAULT_ADJUST, type PhotoAdjust } from "@/lib/strip/fit";
 import { loadTemplateAssets, type Photo } from "@/lib/strip/render";
 import CaptureStage, { type CapturedShot } from "./CaptureStage";
 import EditStage from "./EditStage";
+import { startUploader } from "@/lib/drive/uploader";
 
 type Stage =
   | { kind: "capture"; slotIndexes: number[]; autoStart: boolean }
@@ -27,6 +28,9 @@ export default function Booth() {
   useEffect(() => {
     void navigator.storage?.persist?.().catch(() => undefined);
   }, []);
+
+  // Upload finished sessions to Google Drive in the background, with retries.
+  useEffect(() => startUploader(), []);
 
   const [assets, setAssets] = useState<"loading" | "ready" | "error">("loading");
   useEffect(() => {

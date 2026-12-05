@@ -1,6 +1,7 @@
 import { roundRectPath } from "@/templates/decorations";
 import { templatePixelSize, type StripTemplate } from "@/templates";
 import { photoRect, type PhotoAdjust } from "./fit";
+import { drawQr } from "./qr";
 
 export type Photo = HTMLCanvasElement;
 
@@ -65,6 +66,8 @@ function getLayers(template: StripTemplate) {
 interface RenderOptions {
   /** Slot to outline as selected. Editor only; never pass when printing. */
   selected?: number | null;
+  /** Link to print as a QR code in the template's QR spot. */
+  qr?: string | null;
 }
 
 /** Draws the full strip onto a context sized to the template's pixel size. */
@@ -73,7 +76,7 @@ export function renderStrip(
   template: StripTemplate,
   photos: (Photo | null)[],
   adjusts: PhotoAdjust[],
-  { selected = null }: RenderOptions = {},
+  { selected = null, qr = null }: RenderOptions = {},
 ) {
   const { width, height } = templatePixelSize(template);
   const layers = getLayers(template);
@@ -98,6 +101,7 @@ export function renderStrip(
   });
 
   if (layers.overlay) ctx.drawImage(layers.overlay, 0, 0);
+  if (qr && template.qr) drawQr(ctx, qr, template.qr);
 
   if (selected != null && template.slots[selected]) {
     const s = template.slots[selected];
@@ -112,12 +116,17 @@ export function renderStrip(
 }
 
 /** Renders the final, print-resolution strip as a PNG. */
-export function renderStripToBlob(template: StripTemplate, photos: (Photo | null)[], adjusts: PhotoAdjust[]) {
+export function renderStripToBlob(
+  template: StripTemplate,
+  photos: (Photo | null)[],
+  adjusts: PhotoAdjust[],
+  { qr = null }: { qr?: string | null } = {},
+) {
   const { width, height } = templatePixelSize(template);
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
-  renderStrip(canvas.getContext("2d")!, template, photos, adjusts);
+  renderStrip(canvas.getContext("2d")!, template, photos, adjusts, { qr });
   return new Promise<Blob>((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not render strip"))), "image/png"),
   );

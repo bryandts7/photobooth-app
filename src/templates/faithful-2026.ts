@@ -14,5 +14,9 @@ export const faithful2026: StripTemplate = {
   name: "Faithful Through Every Season",
   size: { widthIn: 2, heightIn: 6, dpi: 300 },
   slots,
+  // Bottom-right corner, 14 px (1.2 mm) in from the edges so printer trimming cannot clip it.
+  // 111 px ≈ 9.4 mm: a Drive folder link (33×33 modules) at 3 px per module,
+  // the smallest that phone cameras read reliably from a 300 dpi print.
+  qr: { x: 475, y: 1675, size: 111 },
   backgroundImage: "/templates/faithful-through-every-season.webp",
 };

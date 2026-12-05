@@ -5,6 +5,8 @@ import { renderStripToBlob, type Photo } from "@/lib/strip/render";
 import { renderStripGif } from "@/lib/gif/stripGif";
 import { getBoothName, nextSessionNumber, saveSession, type SessionFile, type SessionRecord } from "@/lib/storage/db";
 import { backupSession, ensurePermission, getBackupFolder } from "@/lib/storage/backup";
+import { folderUrl } from "@/lib/drive/drive";
+import { getDriveEvent, takeReservedId } from "@/lib/drive/event";
 
 export const STRIP_FILE = "strip.png";
 export const GIF_FILE = "strip.gif";
@@ -34,8 +36,14 @@ export async function finishSession({ template, photos, bursts, adjusts }: Finis
   const folder = await getBackupFolder();
   if (folder) await ensurePermission(folder, true);
 
+  // A reserved Drive folder ID gives the guest a working link before anything
+  // is uploaded, even offline. With no event chosen or no IDs left: no QR.
+  const event = await getDriveEvent();
+  const driveFolderId = event ? await takeReservedId() : undefined;
+  const qrUrl = driveFolderId ? folderUrl(driveFolderId) : undefined;
+
   const [strip, gif, ...originals] = await Promise.all([
-    renderStripToBlob(template, photos, adjusts),
+    renderStripToBlob(template, photos, adjusts, { qr: qrUrl }),
     renderStripGif(template, bursts, adjusts),
     ...photos.map(toJpeg),
   ]);
@@ -45,7 +53,7 @@ export async function finishSession({ template, photos, bursts, adjusts }: Finis
     { name: GIF_FILE, blob: gif },
   ];
 
-  const eventName = BOOTH_CONFIG.eventName;
+  const eventName = event?.name ?? BOOTH_CONFIG.eventName;
   const booth = await getBoothName();
   const number = await nextSessionNumber(eventName, booth);
   const createdAt = Date.now();
@@ -63,6 +71,9 @@ export async function finishSession({ template, photos, bursts, adjusts }: Finis
     createdAt,
     files,
     backup: { status: "no-folder" },
+    eventFolderId: event?.id,
+    driveFolderId,
+    qrUrl,
     upload: { status: "waiting", attempts: 0 },
   };
   // Save before anything that can fail, so the photos are never lost.

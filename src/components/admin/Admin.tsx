@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { BOOTH_CONFIG } from "@/config";
 import {
   BOOTH_NAME_KEY,
   getBoothName,
@@ -19,6 +18,9 @@ import {
   ensurePermission,
   getBackupFolder,
 } from "@/lib/storage/backup";
+import { folderUrl } from "@/lib/drive/drive";
+import { uploadNow } from "@/lib/drive/uploader";
+import DriveSettings from "./DriveSettings";
 
 const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 const sessionSize = (s: SessionRecord) => s.files.reduce((n, f) => n + f.blob.size, 0);
@@ -82,6 +84,7 @@ export default function Admin() {
   };
 
   const notBackedUp = sessions.filter((s) => s.backup.status !== "saved");
+  const notUploaded = sessions.filter((s) => s.upload.status !== "uploaded");
 
   const backUpMissing = () =>
     run("backup", async () => {
@@ -120,10 +123,9 @@ export default function Admin() {
         <p id="booth-hint" className="panel-hint">
           Use a different name on each laptop (A, B…). Sessions are named {booth || "A"}-001, {booth || "A"}-002…
         </p>
-        <p className="panel-hint">
-          Event: <strong>{BOOTH_CONFIG.eventName}</strong>. Choosing events from Google Drive comes with the Drive step.
-        </p>
       </section>
+
+      <DriveSettings onChange={() => void refresh()} />
 
       <section className="admin-card">
         <h2 className="panel-title">Backup folder</h2>
@@ -178,7 +180,14 @@ export default function Admin() {
       </section>
 
       <section className="admin-card">
-        <h2 className="panel-title">Sessions on this laptop ({sessions.length})</h2>
+        <div className="admin-card-head">
+          <h2 className="panel-title">Sessions on this laptop ({sessions.length})</h2>
+          {notUploaded.length > 0 && (
+            <button className="btn" disabled={busy !== null} onClick={() => run("upload", async () => void (await uploadNow()))}>
+              {busy === "upload" ? "Uploading…" : `Upload ${notUploaded.length} now`}
+            </button>
+          )}
+        </div>
         {storage && (
           <p className="panel-hint">
             Using {mb(storage.usage)} of browser storage.{" "}
@@ -220,7 +229,18 @@ export default function Admin() {
                     <td className={s.backup.status === "saved" ? "ok" : "warn"} title={s.backup.error}>
                       {BACKUP_LABELS[s.backup.status]}
                     </td>
-                    <td title={s.upload.lastError}>{UPLOAD_LABELS[s.upload.status]}</td>
+                    <td className={s.upload.status === "uploaded" ? "ok" : s.upload.status === "failed" ? "warn" : ""}>
+                      {s.upload.status === "uploaded" && s.driveFolderId ? (
+                        <a href={folderUrl(s.driveFolderId)} target="_blank" rel="noreferrer">
+                          Uploaded, open
+                        </a>
+                      ) : (
+                        <>
+                          {UPLOAD_LABELS[s.upload.status]}
+                          {s.upload.lastError && <small>{s.upload.lastError}</small>}
+                        </>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
