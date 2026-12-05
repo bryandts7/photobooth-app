@@ -284,6 +284,31 @@ input[type="range"] {
   }
 }
 
+.burst-banner {
+  position: absolute;
+  left: 50%;
+  top: 8%;
+  transform: translateX(-50%);
+  padding: 10px 28px;
+  border-radius: 999px;
+  background: rgba(200, 16, 46, 0.9);
+  color: #fff;
+  font-size: min(5cqh, 40px);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  animation: burst-pulse 0.4s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+@keyframes burst-pulse {
+  from {
+    transform: translateX(-50%) scale(1);
+  }
+  to {
+    transform: translateX(-50%) scale(1.06);
+  }
+}
+
 .flash {
   position: absolute;
   inset: 0;

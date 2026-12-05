@@ -16,14 +16,14 @@ For development without a camera, open http://localhost:3000/?fakeCamera for an 
 ## Session flow
 
 1. **Start**: press the button, Space, or Enter (a USB button or presenter clicker works).
-2. **Capture**: 3 shots with a 3-second countdown each. The dashed guide shows the part of the frame that fills the photo slot.
+2. **Capture**: 3 shots with a 3-second countdown each. After each shot the booth keeps recording for about a second ("Keep moving!") to make the GIF. The dashed guide shows the part of the frame that fills the photo slot.
 3. **Choose a template**: every template is previewed with the guest's own photos. Pick one; photos and adjustments carry over when switching.
 4. **Adjust**: click a photo in the strip to select it, then:
    - drag to move it
    - pinch, use the slider, or press `+`/`-` to zoom
    - use the arrow keys to nudge (Shift for bigger steps)
    - use **Reset** or **Retake** to redo a single photo
-5. **Print**: choose 1–5 copies and a paper layout, then print. **New session** resets for the next guest.
+5. **Print**: choose 1–5 copies and a paper layout, then print. **Download PNG** saves the strip and **Download GIF** saves an animated version (400×1200) where each photo plays its burst. **New session** resets for the next guest.
 
 ## Printing
 
@@ -44,7 +44,7 @@ open -a "Google Chrome" --args --kiosk-printing --kiosk http://localhost:3000
 
 ## Configuration
 
-Countdown length, review time, mirroring, zoom range, and the copy limit are set in [`src/config.ts`](src/config.ts).
+Countdown length, review time, burst length and speed, GIF size, mirroring, zoom range, and the copy limit are set in [`src/config.ts`](src/config.ts).
 
 ## Templates
 
@@ -69,6 +69,7 @@ src/
   lib/camera/             useCamera hook, fake camera for dev
   lib/strip/              fit math (zoom/pan clamping) and the canvas renderer
   lib/print/              print document builder
+  lib/gif/                strip GIF: frame rendering + encoder (Web Worker)
   templates/              strip templates and drawing helpers
   config.ts               booth settings
 ```

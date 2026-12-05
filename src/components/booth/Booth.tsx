@@ -39,6 +39,7 @@ export default function Booth() {
   }, []);
 
   const [photos, setPhotos] = useState<(Photo | null)[]>(() => emptyPhotos(template));
+  const [bursts, setBursts] = useState<(Photo[] | null)[]>(() => emptyPhotos(template));
   const [adjusts, setAdjusts] = useState<PhotoAdjust[]>(() => defaultAdjusts(template));
   const [selected, setSelected] = useState(0);
   const [stage, setStage] = useState<Stage>({ kind: "capture", slotIndexes: allSlots(template), autoStart: false });
@@ -47,6 +48,7 @@ export default function Booth() {
     const first = TEMPLATES[0];
     setTemplateId(first.id);
     setPhotos(emptyPhotos(first));
+    setBursts(emptyPhotos(first));
     setAdjusts(defaultAdjusts(first));
     setSelected(0);
     setStage({ kind: "capture", slotIndexes: allSlots(first), autoStart: false });
@@ -56,6 +58,11 @@ export default function Booth() {
     setPhotos((prev) => {
       const next = [...prev];
       for (const s of shots) next[s.index] = s.photo;
+      return next;
+    });
+    setBursts((prev) => {
+      const next = [...prev];
+      for (const s of shots) next[s.index] = s.burst;
       return next;
     });
     setAdjusts((prev) => {
@@ -106,6 +113,7 @@ export default function Booth() {
       templates={choices}
       onTemplateChange={setTemplateId}
       photos={photos as Photo[]}
+      bursts={bursts as Photo[][]}
       adjusts={adjusts}
       setAdjusts={setAdjusts}
       selected={selected}

@@ -6,6 +6,7 @@ import { templatePixelSize, type StripTemplate } from "@/templates";
 import { clampAdjust, DEFAULT_ADJUST, type PhotoAdjust } from "@/lib/strip/fit";
 import { renderStrip, renderStripToBlob, type Photo } from "@/lib/strip/render";
 import { PAPER_MODES, printStrip, type PaperMode } from "@/lib/print/printStrip";
+import { renderStripGif } from "@/lib/gif/stripGif";
 
 interface Props {
   template: StripTemplate;
@@ -13,6 +14,8 @@ interface Props {
   templates: StripTemplate[];
   onTemplateChange: (id: string) => void;
   photos: Photo[];
+  /** Burst frames per slot, for the GIF. */
+  bursts: Photo[][];
   adjusts: PhotoAdjust[];
   setAdjusts: Dispatch<SetStateAction<PhotoAdjust[]>>;
   selected: number;
@@ -42,6 +45,7 @@ export default function EditStage({
   templates,
   onTemplateChange,
   photos,
+  bursts,
   adjusts,
   setAdjusts,
   selected,
@@ -53,7 +57,7 @@ export default function EditStage({
   const dragRef = useRef<{ pointerId: number; slot: number; x: number; y: number } | null>(null);
   const [copies, setCopies] = useState<number>(BOOTH_CONFIG.defaultCopies);
   const [paper, setPaper] = useState<PaperMode>("single");
-  const [busy, setBusy] = useState<"print" | "download" | null>(null);
+  const [busy, setBusy] = useState<"print" | "download" | "gif" | null>(null);
   const [printed, setPrinted] = useState(false);
 
   const { width, height } = templatePixelSize(template);
@@ -168,20 +172,22 @@ export default function EditStage({
     }
   };
 
-  const handleDownload = async () => {
-    setBusy("download");
+  const download = async (kind: "download" | "gif", make: () => Promise<Blob>, ext: string) => {
+    setBusy(kind);
     try {
-      const blob = await renderStripToBlob(template, photos, adjusts);
+      const blob = await make();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${template.id}-${new Date().toISOString().replace(/[:.]/g, "-")}.png`;
+      a.download = `${template.id}-${new Date().toISOString().replace(/[:.]/g, "-")}.${ext}`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } finally {
       setBusy(null);
     }
   };
+  const handleDownload = () => download("download", () => renderStripToBlob(template, photos, adjusts), "png");
+  const handleDownloadGif = () => download("gif", () => renderStripGif(template, bursts, adjusts), "gif");
 
   const current = adjusts[selected] ?? DEFAULT_ADJUST;
 
@@ -277,9 +283,14 @@ export default function EditStage({
                 </label>
               ))}
             </fieldset>
-            <button className="btn btn-link" onClick={handleDownload} disabled={busy !== null}>
-              {busy === "download" ? "Preparing…" : "Download PNG"}
-            </button>
+            <div className="row">
+              <button className="btn btn-link" onClick={handleDownload} disabled={busy !== null}>
+                {busy === "download" ? "Preparing…" : "Download PNG"}
+              </button>
+              <button className="btn btn-link" onClick={handleDownloadGif} disabled={busy !== null}>
+                {busy === "gif" ? "Making GIF…" : "Download GIF"}
+              </button>
+            </div>
           </section>
         </div>
 

@@ -8,7 +8,10 @@ import { beep, shutter } from "@/lib/sound";
 
 export interface CapturedShot {
   index: number;
+  /** Full-resolution main photo, used for the print. */
   photo: Photo;
+  /** Smaller frames for the GIF; frame 0 is the main photo. */
+  burst: Photo[];
 }
 
 interface Props {
@@ -23,17 +26,33 @@ interface Props {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-function grabFrame(video: HTMLVideoElement): Photo {
+function grabFrame(source: HTMLVideoElement | HTMLCanvasElement, maxWidth = Infinity, mirror: boolean = BOOTH_CONFIG.mirrorPhotos): Photo {
+  const sw = source instanceof HTMLVideoElement ? source.videoWidth : source.width;
+  const sh = source instanceof HTMLVideoElement ? source.videoHeight : source.height;
+  const scale = Math.min(1, maxWidth / sw);
   const canvas = document.createElement("canvas");
-  canvas.width = video.videoWidth;
-  canvas.height = video.videoHeight;
+  canvas.width = Math.round(sw * scale);
+  canvas.height = Math.round(sh * scale);
   const ctx = canvas.getContext("2d")!;
-  if (BOOTH_CONFIG.mirrorPhotos) {
+  if (mirror) {
     ctx.translate(canvas.width, 0);
     ctx.scale(-1, 1);
   }
-  ctx.drawImage(video, 0, 0);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
   return canvas;
+}
+
+/** The main photo plus the burst frames that follow it, for the GIF. */
+async function captureBurst(video: HTMLVideoElement, alive: () => boolean) {
+  const photo = grabFrame(video);
+  // The main photo is already mirrored, so don't flip its copy again.
+  const burst = [grabFrame(photo, BOOTH_CONFIG.burstMaxWidth, false)];
+  for (let i = 1; i < BOOTH_CONFIG.burstFrames && alive(); i++) {
+    await sleep(BOOTH_CONFIG.burstIntervalMs);
+    burst.push(grabFrame(video, BOOTH_CONFIG.burstMaxWidth));
+  }
+  return { photo, burst };
 }
 
 export default function CaptureStage({
@@ -53,6 +72,7 @@ export default function CaptureStage({
   const [count, setCount] = useState<number | null>(null);
   const [flashKey, setFlashKey] = useState(0);
   const [review, setReview] = useState<string | null>(null);
+  const [bursting, setBursting] = useState(false);
   const [videoAspect, setVideoAspect] = useState(16 / 9);
 
   const isRetake = slotIndexes.length === 1 && template.slots.length > 1;
@@ -90,10 +110,13 @@ export default function CaptureStage({
       if (!aliveRef.current) return;
       setCount(null);
 
-      const photo = grabFrame(videoRef.current!);
       shutter();
       setFlashKey((f) => f + 1);
-      shots.push({ index: slotIndexes[k], photo });
+      setBursting(true);
+      const { photo, burst } = await captureBurst(videoRef.current!, () => aliveRef.current);
+      setBursting(false);
+      if (!aliveRef.current) return;
+      shots.push({ index: slotIndexes[k], photo, burst });
       setReview(photo.toDataURL("image/jpeg", 0.85));
       await sleep(BOOTH_CONFIG.reviewMs);
     }
@@ -144,6 +167,7 @@ export default function CaptureStage({
               {count}
             </div>
           )}
+          {bursting && <div className="burst-banner">Keep moving!</div>}
           {flashKey > 0 && <div key={`flash-${flashKey}`} className="flash" />}
         </div>
       </div>
