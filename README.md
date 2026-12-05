@@ -30,7 +30,7 @@ For development without a camera, open http://localhost:3000/?fakeCamera for an 
 Each finished session is numbered per booth (`A-001`, `A-002`…) and saved with 5 files: `photo-1.jpg`–`photo-3.jpg` (originals), `strip.png` (the printed strip) and `strip.gif`.
 
 - **In the browser:** every session is kept in Chrome's storage on that laptop. This is the upload queue for Google Drive (coming next) and survives reloads and restarts.
-- **Backup folder:** on the **Booth settings** page (`/admin`, link at the bottom right of the start screen), choose a folder on the laptop. Each session is copied to `<folder>/<event>/<session>/`. After Chrome restarts it may ask to allow access again: press **Allow access** there, then **Back up missing** for anything saved meanwhile.
+- **Backup folder:** on the **Booth settings** page (`/admin`, link at the bottom left of the start screen), choose a folder on the laptop. Each session is copied to `<folder>/<event>/<session>/`. After Chrome restarts it may ask to allow access again: press **Allow access** there, then **Back up missing** for anything saved meanwhile.
 - **Booth name:** set a different name on each laptop (A, B…) so session names never clash.
 
 ## Printing

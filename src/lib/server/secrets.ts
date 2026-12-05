@@ -12,6 +12,17 @@ export interface GoogleGrant {
 }
 
 const KEY = "google-grant";
+const STORE_TIMEOUT_MS = 8000;
+
+/** Fails with a clear error instead of hanging until the platform's 504. */
+function withTimeout<T>(promise: Promise<T>, what: string): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error(`Netlify Blobs ${what} timed out after ${STORE_TIMEOUT_MS / 1000} s`)), STORE_TIMEOUT_MS),
+    ),
+  ]);
+}
 const devFile = path.join(process.cwd(), ".booth-secrets", `${KEY}.json`);
 const useFile = process.env.NODE_ENV === "development";
 
@@ -23,7 +34,7 @@ export async function readGrant(): Promise<GoogleGrant | null> {
       return null;
     }
   }
-  return ((await getStore("photobooth").get(KEY, { type: "json" })) as GoogleGrant | null) ?? null;
+  return ((await withTimeout(getStore("photobooth").get(KEY, { type: "json" }), "read")) as GoogleGrant | null) ?? null;
 }
 
 export async function writeGrant(grant: GoogleGrant) {
@@ -32,7 +43,7 @@ export async function writeGrant(grant: GoogleGrant) {
     await fs.writeFile(devFile, JSON.stringify(grant), { mode: 0o600 });
     return;
   }
-  await getStore("photobooth").setJSON(KEY, grant);
+  await withTimeout(getStore("photobooth").setJSON(KEY, grant), "write");
 }
 
 export async function deleteGrant() {
@@ -40,5 +51,5 @@ export async function deleteGrant() {
     await fs.rm(devFile, { force: true });
     return;
   }
-  await getStore("photobooth").delete(KEY);
+  await withTimeout(getStore("photobooth").delete(KEY), "delete");
 }

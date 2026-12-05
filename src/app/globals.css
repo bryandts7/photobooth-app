@@ -325,9 +325,10 @@ input[type="range"] {
   color: var(--gold);
 }
 
+/* Bottom left: Netlify shows its own badge in the bottom-right corner. */
 .settings-link {
   position: fixed;
-  right: 16px;
+  left: 16px;
   bottom: 12px;
   font-size: 13px;
   color: var(--text-muted);
