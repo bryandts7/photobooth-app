@@ -1,4 +1,5 @@
 import { getStore } from "@netlify/blobs";
+import { readGrant } from "@/lib/server/secrets";
 
 // TEMPORARY diagnostics for the Netlify Blobs timeout. Reports only yes/no
 // flags and timings (no secret values), using a throwaway test key.
@@ -39,5 +40,8 @@ export async function GET() {
     steps.push(await step("get", () => s.get("ping")));
     steps.push(await step("get strong", () => s.get("ping", { consistency: "strong" })));
   }
-  return Response.json({ env, steps }, { headers: { "Cache-Control": "no-store" } });
+  // The exact code path /api/booth/check uses; reports only whether a sign-in exists.
+  let grantExists: boolean | null = null;
+  steps.push(await step("readGrant", async () => void (grantExists = Boolean(await readGrant()))));
+  return Response.json({ env, steps, grantExists }, { headers: { "Cache-Control": "no-store" } });
 }
