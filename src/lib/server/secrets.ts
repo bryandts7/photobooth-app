@@ -12,6 +12,19 @@ export interface GoogleGrant {
 }
 
 const KEY = "google-grant";
+
+/**
+ * On Netlify, @netlify/blobs hangs when it discards the body of a 404 (missing
+ * key), so reading a key that doesn't exist yet never returns. Handing it a
+ * fresh, bodiless 404 avoids that path.
+ */
+const blobsFetch: typeof fetch = async (input, init) => {
+  const res = await fetch(input, init);
+  if (res.status === 404) return new Response(null, { status: 404, headers: res.headers });
+  return res;
+};
+
+export const blobStore = () => getStore({ name: "photobooth", fetch: blobsFetch });
 const STORE_TIMEOUT_MS = 8000;
 
 /** Fails with a clear error instead of hanging until the platform's 504. */
@@ -34,7 +47,7 @@ export async function readGrant(): Promise<GoogleGrant | null> {
       return null;
     }
   }
-  return ((await withTimeout(getStore("photobooth").get(KEY, { type: "json" }), "read")) as GoogleGrant | null) ?? null;
+  return ((await withTimeout(blobStore().get(KEY, { type: "json" }), "read")) as GoogleGrant | null) ?? null;
 }
 
 export async function writeGrant(grant: GoogleGrant) {
@@ -43,7 +56,7 @@ export async function writeGrant(grant: GoogleGrant) {
     await fs.writeFile(devFile, JSON.stringify(grant), { mode: 0o600 });
     return;
   }
-  await withTimeout(getStore("photobooth").setJSON(KEY, grant), "write");
+  await withTimeout(blobStore().setJSON(KEY, grant), "write");
 }
 
 export async function deleteGrant() {
@@ -51,5 +64,5 @@ export async function deleteGrant() {
     await fs.rm(devFile, { force: true });
     return;
   }
-  await withTimeout(getStore("photobooth").delete(KEY), "delete");
+  await withTimeout(blobStore().delete(KEY), "delete");
 }
