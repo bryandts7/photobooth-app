@@ -7,6 +7,9 @@ import { clampAdjust, DEFAULT_ADJUST, type PhotoAdjust } from "@/lib/strip/fit";
 import { renderStrip, renderStripToBlob, type Photo } from "@/lib/strip/render";
 import { PAPER_MODES, printStrip, type PaperMode } from "@/lib/print/printStrip";
 import { renderStripGif } from "@/lib/gif/stripGif";
+import { finishSession, GIF_FILE, sessionFile, STRIP_FILE } from "@/lib/session/finish";
+import { BACKUP_LABELS } from "@/lib/storage/backup";
+import type { SessionRecord } from "@/lib/storage/db";
 
 interface Props {
   template: StripTemplate;
@@ -57,24 +60,29 @@ export default function EditStage({
   const dragRef = useRef<{ pointerId: number; slot: number; x: number; y: number } | null>(null);
   const [copies, setCopies] = useState<number>(BOOTH_CONFIG.defaultCopies);
   const [paper, setPaper] = useState<PaperMode>("single");
-  const [busy, setBusy] = useState<"print" | "download" | "gif" | null>(null);
+  const [busy, setBusy] = useState<"finish" | "print" | "download" | "gif" | null>(null);
   const [printed, setPrinted] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Set once the guest presses Finish & print; the strip can't be changed after that.
+  const [session, setSession] = useState<SessionRecord | null>(null);
+  const locked = session !== null;
 
   const { width, height } = templatePixelSize(template);
   const thumbnails = useMemo(() => photos.map((p) => p.toDataURL("image/jpeg", 0.6)), [photos]);
 
   useEffect(() => {
-    renderStrip(canvasRef.current!.getContext("2d")!, template, photos, adjusts, { selected });
-  }, [template, photos, adjusts, selected]);
+    renderStrip(canvasRef.current!.getContext("2d")!, template, photos, adjusts, { selected: locked ? null : selected });
+  }, [template, photos, adjusts, selected, locked]);
 
   // Latest values for the native listeners below without re-binding them.
-  const latest = useRef({ selected, photos, template });
+  const latest = useRef({ selected, photos, template, locked });
   useEffect(() => {
-    latest.current = { selected, photos, template };
+    latest.current = { selected, photos, template, locked };
   });
 
   const update = (index: number, change: (a: PhotoAdjust) => PhotoAdjust) => {
-    const { photos, template } = latest.current;
+    const { photos, template, locked } = latest.current;
+    if (locked) return;
     setAdjusts((prev) =>
       prev.map((a, i) => (i === index ? clampAdjust(photos[i], template.slots[i], change(a)) : a)),
     );
@@ -98,6 +106,7 @@ export default function EditStage({
     const canvas = canvasRef.current!;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      if (latest.current.locked) return;
       const { scale, slot } = locate(e.clientX, e.clientY);
       const index = slot >= 0 ? slot : latest.current.selected;
       if (slot >= 0) onSelect(slot);
@@ -139,6 +148,7 @@ export default function EditStage({
   }, []);
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (locked) return;
     const { slot } = locate(e.clientX, e.clientY);
     if (slot < 0) return;
     onSelect(slot);
@@ -162,10 +172,23 @@ export default function EditStage({
   };
 
   const handlePrint = async () => {
+    setError(null);
+    let current = session;
+    if (!current) {
+      setBusy("finish");
+      try {
+        current = await finishSession({ template, photos, bursts, adjusts });
+        setSession(current);
+      } catch (err) {
+        console.error(err);
+        setError("Could not save the photos. Nothing was printed. Please try again.");
+        setBusy(null);
+        return;
+      }
+    }
     setBusy("print");
     try {
-      const blob = await renderStripToBlob(template, photos, adjusts);
-      await printStrip(blob, copies, paper, template);
+      await printStrip(sessionFile(current, STRIP_FILE), copies, paper, template);
       setPrinted(true);
     } finally {
       setBusy(null);
@@ -186,8 +209,11 @@ export default function EditStage({
       setBusy(null);
     }
   };
-  const handleDownload = () => download("download", () => renderStripToBlob(template, photos, adjusts), "png");
-  const handleDownloadGif = () => download("gif", () => renderStripGif(template, bursts, adjusts), "gif");
+  // After finishing, download exactly the files that were saved.
+  const handleDownload = () =>
+    download("download", async () => (session ? sessionFile(session, STRIP_FILE) : renderStripToBlob(template, photos, adjusts)), "png");
+  const handleDownloadGif = () =>
+    download("gif", async () => (session ? sessionFile(session, GIF_FILE) : renderStripGif(template, bursts, adjusts)), "gif");
 
   const current = adjusts[selected] ?? DEFAULT_ADJUST;
 
@@ -203,12 +229,25 @@ export default function EditStage({
           onPointerMove={onPointerMove}
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
+          style={locked ? { cursor: "default" } : undefined}
         />
       </div>
 
       <aside className="edit-panel">
         <div className="panel-scroll">
-          {templates.length > 1 && (
+          {session && (
+            <section className="panel-section">
+              <h2 className="panel-title">Session {session.label} saved</h2>
+              <p className="panel-hint">The photos are locked in. You can print more copies or start a new session.</p>
+              <ul className="status-list">
+                <li className="ok">Saved in this browser ({session.files.length} files)</li>
+                <li className={session.backup.status === "saved" ? "ok" : "warn"}>{BACKUP_LABELS[session.backup.status]}</li>
+                <li className="wait">Waiting to upload to Google Drive</li>
+              </ul>
+            </section>
+          )}
+
+          {!locked && templates.length > 1 && (
             <section className="panel-section">
               <h2 className="panel-title">Choose a template</h2>
               <div className="template-choices" role="radiogroup" aria-label="Template">
@@ -228,46 +267,48 @@ export default function EditStage({
             </section>
           )}
 
-          <section className="panel-section">
-            <h2 className="panel-title">Adjust photos</h2>
-            <p className="panel-hint">Drag a photo to move it. Pinch or use the slider to zoom.</p>
-            <div className="thumbs">
-              {thumbnails.map((src, i) => (
-                <button
-                  key={i}
-                  className={`thumb ${i === selected ? "selected" : ""}`}
-                  onClick={() => onSelect(i)}
-                  aria-label={`Select photo ${i + 1}`}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element -- local data URL */}
-                  <img src={src} alt="" />
-                  <span>{i + 1}</span>
+          {!locked && (
+            <section className="panel-section">
+              <h2 className="panel-title">Adjust photos</h2>
+              <p className="panel-hint">Drag a photo to move it. Pinch or use the slider to zoom.</p>
+              <div className="thumbs">
+                {thumbnails.map((src, i) => (
+                  <button
+                    key={i}
+                    className={`thumb ${i === selected ? "selected" : ""}`}
+                    onClick={() => onSelect(i)}
+                    aria-label={`Select photo ${i + 1}`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element -- local data URL */}
+                    <img src={src} alt="" />
+                    <span>{i + 1}</span>
+                  </button>
+                ))}
+              </div>
+
+              <label className="field">
+                <span className="field-label">
+                  Zoom <output>{Math.round(current.zoom * 100)}%</output>
+                </span>
+                <input
+                  type="range"
+                  min={BOOTH_CONFIG.minZoom * 100}
+                  max={BOOTH_CONFIG.maxZoom * 100}
+                  value={Math.round(current.zoom * 100)}
+                  onChange={(e) => update(selected, (a) => ({ ...a, zoom: Number(e.target.value) / 100 }))}
+                />
+              </label>
+
+              <div className="row">
+                <button className="btn btn-ghost" onClick={() => update(selected, () => DEFAULT_ADJUST)}>
+                  Reset photo {selected + 1}
                 </button>
-              ))}
-            </div>
-
-            <label className="field">
-              <span className="field-label">
-                Zoom <output>{Math.round(current.zoom * 100)}%</output>
-              </span>
-              <input
-                type="range"
-                min={BOOTH_CONFIG.minZoom * 100}
-                max={BOOTH_CONFIG.maxZoom * 100}
-                value={Math.round(current.zoom * 100)}
-                onChange={(e) => update(selected, (a) => ({ ...a, zoom: Number(e.target.value) / 100 }))}
-              />
-            </label>
-
-            <div className="row">
-              <button className="btn btn-ghost" onClick={() => update(selected, () => DEFAULT_ADJUST)}>
-                Reset photo {selected + 1}
-              </button>
-              <button className="btn btn-ghost" onClick={() => onRetake(selected)}>
-                Retake photo {selected + 1}
-              </button>
-            </div>
-          </section>
+                <button className="btn btn-ghost" onClick={() => onRetake(selected)}>
+                  Retake photo {selected + 1}
+                </button>
+              </div>
+            </section>
+          )}
 
           <section className="panel-section">
             <h2 className="panel-title">Print settings</h2>
@@ -322,9 +363,17 @@ export default function EditStage({
               </button>
             </div>
             <button className="btn btn-primary btn-lg print-button" onClick={handlePrint} disabled={busy !== null}>
-              {busy === "print" ? "Opening…" : `Print ${copies} ${copies === 1 ? "copy" : "copies"}`}
+              {busy === "finish"
+                ? "Saving…"
+                : busy === "print"
+                  ? "Opening…"
+                  : locked
+                    ? `Print ${copies} more`
+                    : "Finish & print"}
             </button>
           </div>
+          {!locked && <p className="panel-hint">After this, the photos can&apos;t be changed.</p>}
+          {error && <p className="panel-error">{error}</p>}
           {printed && <p className="panel-note">Print dialog closed. Ready for the next guest?</p>}
           <button className={`btn btn-block ${printed ? "btn-primary" : "btn-ghost"}`} onClick={onStartOver}>
             New session

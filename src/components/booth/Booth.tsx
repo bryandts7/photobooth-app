@@ -23,6 +23,11 @@ export default function Booth() {
   // Guests choose among templates that fit the photos they took.
   const choices = TEMPLATES.filter((t) => t.slots.length === template.slots.length);
 
+  // Ask Chrome not to clear saved sessions when disk space runs low.
+  useEffect(() => {
+    void navigator.storage?.persist?.().catch(() => undefined);
+  }, []);
+
   const [assets, setAssets] = useState<"loading" | "ready" | "error">("loading");
   useEffect(() => {
     let cancelled = false;

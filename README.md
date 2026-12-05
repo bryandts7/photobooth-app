@@ -23,7 +23,15 @@ For development without a camera, open http://localhost:3000/?fakeCamera for an 
    - pinch, use the slider, or press `+`/`-` to zoom
    - use the arrow keys to nudge (Shift for bigger steps)
    - use **Reset** or **Retake** to redo a single photo
-5. **Print**: choose 1–5 copies and a paper layout, then print. **Download PNG** saves the strip and **Download GIF** saves an animated version (400×1200) where each photo plays its burst. **New session** resets for the next guest.
+5. **Finish & print**: choose 1–5 copies and a paper layout, then press **Finish & print**. This saves the session (see below) and locks it: photos can no longer be moved, zoomed or retaken, but more copies can be printed. **Download PNG** saves the strip and **Download GIF** an animated version (400×1200) where each photo plays its burst. **New session** resets for the next guest.
+
+## Saved sessions
+
+Each finished session is numbered per booth (`A-001`, `A-002`…) and saved with 5 files: `photo-1.jpg`–`photo-3.jpg` (originals), `strip.png` (the printed strip) and `strip.gif`.
+
+- **In the browser:** every session is kept in Chrome's storage on that laptop. This is the upload queue for Google Drive (coming next) and survives reloads and restarts.
+- **Backup folder:** on the **Booth settings** page (`/admin`, link at the bottom right of the start screen), choose a folder on the laptop. Each session is copied to `<folder>/<event>/<session>/`. After Chrome restarts it may ask to allow access again: press **Allow access** there, then **Back up missing** for anything saved meanwhile.
+- **Booth name:** set a different name on each laptop (A, B…) so session names never clash.
 
 ## Printing
 
@@ -70,6 +78,9 @@ src/
   lib/strip/              fit math (zoom/pan clamping) and the canvas renderer
   lib/print/              print document builder
   lib/gif/                strip GIF: frame rendering + encoder (Web Worker)
+  lib/session/            finishing a session: render files, number, save, back up
+  lib/storage/            browser database (sessions, settings) and backup folder
+  components/admin/       Booth settings page (/admin)
   templates/              strip templates and drawing helpers
   config.ts               booth settings
 ```

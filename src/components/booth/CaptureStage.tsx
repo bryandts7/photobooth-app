@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { BOOTH_CONFIG } from "@/config";
 import type { StripTemplate } from "@/templates";
@@ -204,6 +205,11 @@ export default function CaptureStage({
           </div>
         )}
       </div>
+      {!running && !isRetake && (
+        <Link className="settings-link" href="/admin">
+          Booth settings
+        </Link>
+      )}
     </div>
   );
 }
