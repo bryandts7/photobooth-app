@@ -6,6 +6,7 @@ import { useCamera } from "@/lib/camera/useCamera";
 import { DEFAULT_ADJUST, type PhotoAdjust } from "@/lib/strip/fit";
 import { loadTemplateAssets, type Photo } from "@/lib/strip/render";
 import CaptureStage, { type CapturedShot } from "./CaptureStage";
+import type { VideoClip } from "@/lib/capture/clip";
 import EditStage from "./EditStage";
 import { startUploader } from "@/lib/drive/uploader";
 
@@ -48,7 +49,7 @@ export default function Booth() {
   }, []);
 
   const [photos, setPhotos] = useState<(Photo | null)[]>(() => emptyPhotos(template));
-  const [bursts, setBursts] = useState<(Photo[] | null)[]>(() => emptyPhotos(template));
+  const [clips, setClips] = useState<(VideoClip | null)[]>(() => emptyPhotos(template));
   const [adjusts, setAdjusts] = useState<PhotoAdjust[]>(() => defaultAdjusts(template));
   const [selected, setSelected] = useState(0);
   const [stage, setStage] = useState<Stage>({ kind: "capture", slotIndexes: allSlots(template), autoStart: false });
@@ -57,7 +58,7 @@ export default function Booth() {
     const first = TEMPLATES[0];
     setTemplateId(first.id);
     setPhotos(emptyPhotos(first));
-    setBursts(emptyPhotos(first));
+    setClips(emptyPhotos(first));
     setAdjusts(defaultAdjusts(first));
     setSelected(0);
     setStage({ kind: "capture", slotIndexes: allSlots(first), autoStart: false });
@@ -69,9 +70,9 @@ export default function Booth() {
       for (const s of shots) next[s.index] = s.photo;
       return next;
     });
-    setBursts((prev) => {
+    setClips((prev) => {
       const next = [...prev];
-      for (const s of shots) next[s.index] = s.burst;
+      for (const s of shots) next[s.index] = s.clip;
       return next;
     });
     setAdjusts((prev) => {
@@ -122,7 +123,7 @@ export default function Booth() {
       templates={choices}
       onTemplateChange={setTemplateId}
       photos={photos as Photo[]}
-      bursts={bursts as Photo[][]}
+      clips={clips as VideoClip[]}
       adjusts={adjusts}
       setAdjusts={setAdjusts}
       selected={selected}

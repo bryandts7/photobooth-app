@@ -27,6 +27,8 @@ export interface SessionRecord {
   driveFolderId?: string;
   /** Link printed as a QR code on the strip. */
   qrUrl?: string;
+  /** The 9:16 story video, made in the background after the strip prints. */
+  video?: { status: "making" | "done" | "failed" | "unsupported"; error?: string };
   upload: {
     status: "waiting" | "uploaded" | "failed";
     attempts: number;

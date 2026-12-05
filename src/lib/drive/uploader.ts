@@ -2,20 +2,15 @@ import { listSessions, saveSession, type SessionRecord } from "@/lib/storage/db"
 import { BoothError } from "./booth-api";
 import { createFolder, uploadFile } from "./drive";
 import { getDriveEvent, topUpReservedIds } from "./event";
+import { notifySessionChange } from "@/lib/session/events";
 
 // Uploads finished sessions to Google Drive in the background, oldest first,
 // and keeps retrying until each one is in. Safe to run repeatedly: folders use
 // their reserved ID and already-uploaded files are skipped.
 
 const RETRY_MS = 30_000;
-const listeners = new Set<() => void>();
-
-/** Called whenever a session's upload status changes. */
-export function onUploadChange(fn: () => void) {
-  listeners.add(fn);
-  return () => void listeners.delete(fn);
-}
-const changed = () => listeners.forEach((fn) => fn());
+/** A video still "making" after this long was interrupted (page closed); upload without it. */
+const VIDEO_GIVE_UP_MS = 3 * 60_000;
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -51,6 +46,12 @@ async function runQueue() {
   if (pending.length === 0) return;
   const event = await getDriveEvent();
   for (const session of pending) {
+    if (session.video?.status === "making") {
+      // Wait for the story video so the folder is complete; it re-runs the queue when done.
+      if (Date.now() - session.createdAt < VIDEO_GIVE_UP_MS) continue;
+      session.video = { status: "failed", error: "Interrupted before the video was finished." };
+      await saveSession(session);
+    }
     try {
       await uploadSession(session, event);
     } catch (err) {
@@ -60,7 +61,7 @@ async function runQueue() {
       await saveSession(session);
       if (stopsQueue(err)) break;
     } finally {
-      changed();
+      notifySessionChange();
     }
   }
 }

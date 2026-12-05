@@ -37,7 +37,7 @@ const safeName = (name: string) => name.replace(/[\\/:*?"<>|]/g, "-").trim();
 /** Writes the session to `<backup folder>/<event>/<session folder>/`. */
 export async function backupSession(
   session: SessionRecord,
-  opts: { ask: boolean },
+  opts: { ask: boolean; only?: string[] },
 ): Promise<SessionRecord["backup"]> {
   const root = await getBackupFolder();
   if (!root) return { status: "no-folder" };
@@ -45,7 +45,7 @@ export async function backupSession(
   try {
     const eventDir = await root.getDirectoryHandle(safeName(session.eventName), { create: true });
     const dir = await eventDir.getDirectoryHandle(safeName(session.folderName), { create: true });
-    for (const file of session.files) {
+    for (const file of session.files.filter((f) => !opts.only || opts.only.includes(f.name))) {
       const writable = await (await dir.getFileHandle(file.name, { create: true })).createWritable();
       await writable.write(file.blob);
       await writable.close();

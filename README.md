@@ -16,18 +16,18 @@ For development without a camera, open http://localhost:3000/?fakeCamera for an 
 ## Session flow
 
 1. **Start**: press the button, Space, or Enter (a USB button or presenter clicker works).
-2. **Capture**: 3 shots with a 3-second countdown each. After each shot the booth keeps recording for about a second ("Keep moving!") to make the GIF. The dashed guide shows the part of the frame that fills the photo slot.
+2. **Capture**: 3 shots with a 3-second countdown each. After each shot the booth records 2 seconds of video ("Keep moving!") for the GIF and the story video. The dashed guide shows the part of the frame that fills the photo slot.
 3. **Choose a template**: every template is previewed with the guest's own photos. Pick one; photos and adjustments carry over when switching.
 4. **Adjust**: click a photo in the strip to select it, then:
    - drag to move it
    - pinch, use the slider, or press `+`/`-` to zoom
    - use the arrow keys to nudge (Shift for bigger steps)
    - use **Reset** or **Retake** to redo a single photo
-5. **Finish & print**: choose 1–5 copies and a paper layout, then press **Finish & print**. This saves the session (see below) and locks it: photos can no longer be moved, zoomed or retaken, but more copies can be printed. **Download PNG** saves the strip and **Download GIF** an animated version (400×1200) where each photo plays its burst. **New session** resets for the next guest.
+5. **Finish & print**: choose 1–5 copies and a paper layout, then press **Finish & print**. This saves the session (see below) and locks it: photos can no longer be moved, zoomed or retaken, but more copies can be printed. **Download PNG** saves the strip and **Download GIF** an animated version (400×1200). After finishing, the booth makes a 5-second 9:16 story video (1080×1920 MP4: the strip on a blurred copy of its artwork, each photo playing its clip) in the background; **Download video** appears when it's ready. **New session** resets for the next guest.
 
 ## Saved sessions
 
-Each finished session is numbered per booth (`A-001`, `A-002`…) and saved with 5 files: `photo-1.jpg`–`photo-3.jpg` (originals), `strip.png` (the printed strip) and `strip.gif`.
+Each finished session is numbered per booth (`A-001`, `A-002`…) and saved with 6 files: `photo-1.jpg`–`photo-3.jpg` (originals), `strip.png` (the printed strip), `strip.gif` and `video.mp4` (the story video, added a few seconds after printing; the session uploads once it's ready). Making the video needs Chrome's H.264 encoder (WebCodecs); where that's missing the session is saved without it.
 
 - **In the browser:** every session is kept in Chrome's storage on that laptop. This is the upload queue for Google Drive (coming next) and survives reloads and restarts.
 - **Backup folder:** on the **Booth settings** page (`/admin`, link at the bottom left of the start screen), choose a folder on the laptop. Each session is copied to `<folder>/<event>/<session>/`. After Chrome restarts it may ask to allow access again: press **Allow access** there, then **Back up missing** for anything saved meanwhile.
@@ -52,7 +52,7 @@ open -a "Google Chrome" --args --kiosk-printing --kiosk http://localhost:3000
 
 ## Configuration
 
-Countdown length, review time, burst length and speed, GIF size, mirroring, zoom range, and the copy limit are set in [`src/config.ts`](src/config.ts).
+Countdown length, review time, clip length and frame rate, GIF frames and size, story video size and length, mirroring, zoom range, and the copy limit are set in [`src/config.ts`](src/config.ts).
 
 ## Templates
 
@@ -77,7 +77,9 @@ src/
   lib/camera/             useCamera hook, fake camera for dev
   lib/strip/              fit math (zoom/pan clamping) and the canvas renderer
   lib/print/              print document builder
+  lib/capture/            short video clips recorded after each shot
   lib/gif/                strip GIF: frame rendering + encoder (Web Worker)
+  lib/video/              9:16 story video (canvas frames → H.264 MP4 via Mediabunny)
   lib/session/            finishing a session: render files, number, save, back up
   lib/storage/            browser database (sessions, settings) and backup folder
   components/admin/       Booth settings page (/admin)

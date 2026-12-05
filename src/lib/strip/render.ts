@@ -4,6 +4,8 @@ import { photoRect, type PhotoAdjust } from "./fit";
 import { drawQr } from "./qr";
 
 export type Photo = HTMLCanvasElement;
+/** Anything the strip can draw in a photo slot: a photo, or a decoded video frame. */
+export type StripImage = HTMLCanvasElement | ImageBitmap;
 
 const images = new Map<string, HTMLImageElement>();
 
@@ -74,7 +76,7 @@ interface RenderOptions {
 export function renderStrip(
   ctx: CanvasRenderingContext2D,
   template: StripTemplate,
-  photos: (Photo | null)[],
+  photos: (StripImage | null)[],
   adjusts: PhotoAdjust[],
   { selected = null, qr = null }: RenderOptions = {},
 ) {

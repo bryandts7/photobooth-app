@@ -6,13 +6,14 @@ import { BOOTH_CONFIG } from "@/config";
 import type { StripTemplate } from "@/templates";
 import type { Photo } from "@/lib/strip/render";
 import { beep, shutter } from "@/lib/sound";
+import { recordClip, type VideoClip } from "@/lib/capture/clip";
 
 export interface CapturedShot {
   index: number;
   /** Full-resolution main photo, used for the print. */
   photo: Photo;
-  /** Smaller frames for the GIF; frame 0 is the main photo. */
-  burst: Photo[];
+  /** About 2 s of video starting at the shot, for the GIF and the story video. */
+  clip: VideoClip;
 }
 
 interface Props {
@@ -27,33 +28,17 @@ interface Props {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-function grabFrame(source: HTMLVideoElement | HTMLCanvasElement, maxWidth = Infinity, mirror: boolean = BOOTH_CONFIG.mirrorPhotos): Photo {
-  const sw = source instanceof HTMLVideoElement ? source.videoWidth : source.width;
-  const sh = source instanceof HTMLVideoElement ? source.videoHeight : source.height;
-  const scale = Math.min(1, maxWidth / sw);
+function grabFrame(video: HTMLVideoElement): Photo {
   const canvas = document.createElement("canvas");
-  canvas.width = Math.round(sw * scale);
-  canvas.height = Math.round(sh * scale);
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
   const ctx = canvas.getContext("2d")!;
-  if (mirror) {
+  if (BOOTH_CONFIG.mirrorPhotos) {
     ctx.translate(canvas.width, 0);
     ctx.scale(-1, 1);
   }
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+  ctx.drawImage(video, 0, 0);
   return canvas;
-}
-
-/** The main photo plus the burst frames that follow it, for the GIF. */
-async function captureBurst(video: HTMLVideoElement, alive: () => boolean) {
-  const photo = grabFrame(video);
-  // The main photo is already mirrored, so don't flip its copy again.
-  const burst = [grabFrame(photo, BOOTH_CONFIG.burstMaxWidth, false)];
-  for (let i = 1; i < BOOTH_CONFIG.burstFrames && alive(); i++) {
-    await sleep(BOOTH_CONFIG.burstIntervalMs);
-    burst.push(grabFrame(video, BOOTH_CONFIG.burstMaxWidth));
-  }
-  return { photo, burst };
 }
 
 export default function CaptureStage({
@@ -114,10 +99,11 @@ export default function CaptureStage({
       shutter();
       setFlashKey((f) => f + 1);
       setBursting(true);
-      const { photo, burst } = await captureBurst(videoRef.current!, () => aliveRef.current);
+      const photo = grabFrame(videoRef.current!);
+      const clip = await recordClip(videoRef.current!, () => aliveRef.current);
       setBursting(false);
       if (!aliveRef.current) return;
-      shots.push({ index: slotIndexes[k], photo, burst });
+      shots.push({ index: slotIndexes[k], photo, clip });
       setReview(photo.toDataURL("image/jpeg", 0.85));
       await sleep(BOOTH_CONFIG.reviewMs);
     }

@@ -7,10 +7,12 @@ import { clampAdjust, DEFAULT_ADJUST, type PhotoAdjust } from "@/lib/strip/fit";
 import { renderStrip, renderStripToBlob, type Photo } from "@/lib/strip/render";
 import { PAPER_MODES, printStrip, type PaperMode } from "@/lib/print/printStrip";
 import { renderStripGif } from "@/lib/gif/stripGif";
-import { finishSession, GIF_FILE, sessionFile, STRIP_FILE } from "@/lib/session/finish";
+import { addStoryVideo, finishSession, GIF_FILE, sessionFile, STRIP_FILE, VIDEO_FILE } from "@/lib/session/finish";
+import { onSessionChange } from "@/lib/session/events";
+import type { VideoClip } from "@/lib/capture/clip";
 import { BACKUP_LABELS } from "@/lib/storage/backup";
 import { getSession, type SessionRecord } from "@/lib/storage/db";
-import { onUploadChange, uploadNow } from "@/lib/drive/uploader";
+import { uploadNow } from "@/lib/drive/uploader";
 import { drawQrCanvas } from "@/lib/strip/qr";
 
 interface Props {
@@ -19,8 +21,8 @@ interface Props {
   templates: StripTemplate[];
   onTemplateChange: (id: string) => void;
   photos: Photo[];
-  /** Burst frames per slot, for the GIF. */
-  bursts: Photo[][];
+  /** Video clip per slot, for the GIF and the story video. */
+  clips: VideoClip[];
   adjusts: PhotoAdjust[];
   setAdjusts: Dispatch<SetStateAction<PhotoAdjust[]>>;
   selected: number;
@@ -37,6 +39,13 @@ function ScreenQr({ url }: { url: string }) {
   useEffect(() => drawQrCanvas(ref.current!, url), [url]);
   return <canvas ref={ref} className="screen-qr" width={240} height={240} aria-label="QR code for your photos" />;
 }
+
+const VIDEO_STATUS: Record<NonNullable<SessionRecord["video"]>["status"], { cls: string; text: string }> = {
+  making: { cls: "wait", text: "Making the story video…" },
+  done: { cls: "ok", text: "Story video ready" },
+  failed: { cls: "warn", text: "Story video failed (photos and GIF are fine)" },
+  unsupported: { cls: "warn", text: "This browser can't make the story video" },
+};
 
 const UPLOAD_STATUS: Record<SessionRecord["upload"]["status"], { cls: string; text: string }> = {
   waiting: { cls: "wait", text: "Uploading to Google Drive…" },
@@ -63,7 +72,7 @@ export default function EditStage({
   templates,
   onTemplateChange,
   photos,
-  bursts,
+  clips,
   adjusts,
   setAdjusts,
   selected,
@@ -75,7 +84,7 @@ export default function EditStage({
   const dragRef = useRef<{ pointerId: number; slot: number; x: number; y: number } | null>(null);
   const [copies, setCopies] = useState<number>(BOOTH_CONFIG.defaultCopies);
   const [paper, setPaper] = useState<PaperMode>("single");
-  const [busy, setBusy] = useState<"finish" | "print" | "download" | "gif" | null>(null);
+  const [busy, setBusy] = useState<"finish" | "print" | "download" | "gif" | "video" | null>(null);
   const [printed, setPrinted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Set once the guest presses Finish & print; the strip can't be changed after that.
@@ -96,7 +105,7 @@ export default function EditStage({
   const sessionId = session?.id;
   useEffect(() => {
     if (!sessionId) return;
-    return onUploadChange(() => {
+    return onSessionChange(() => {
       void getSession(sessionId).then((s) => s && setSession(s));
     });
   }, [sessionId]);
@@ -204,9 +213,11 @@ export default function EditStage({
     if (!current) {
       setBusy("finish");
       try {
-        current = await finishSession({ template, photos, bursts, adjusts });
+        current = await finishSession({ template, photos, clips, adjusts });
         setSession(current);
         void uploadNow();
+        // The story video is made in the background; it adds itself to the session and upload.
+        void addStoryVideo(current.id, { template, clips, adjusts });
       } catch (err) {
         console.error(err);
         setError("Could not save the photos. Nothing was printed. Please try again.");
@@ -216,14 +227,14 @@ export default function EditStage({
     }
     setBusy("print");
     try {
-      await printStrip(sessionFile(current, STRIP_FILE), copies, paper, template);
+      await printStrip(sessionFile(current, STRIP_FILE)!, copies, paper, template);
       setPrinted(true);
     } finally {
       setBusy(null);
     }
   };
 
-  const download = async (kind: "download" | "gif", make: () => Promise<Blob>, ext: string) => {
+  const download = async (kind: "download" | "gif" | "video", make: () => Promise<Blob>, ext: string) => {
     setBusy(kind);
     try {
       const blob = await make();
@@ -239,9 +250,11 @@ export default function EditStage({
   };
   // After finishing, download exactly the files that were saved.
   const handleDownload = () =>
-    download("download", async () => (session ? sessionFile(session, STRIP_FILE) : renderStripToBlob(template, photos, adjusts)), "png");
+    download("download", async () => (session ? sessionFile(session, STRIP_FILE)! : renderStripToBlob(template, photos, adjusts)), "png");
   const handleDownloadGif = () =>
-    download("gif", async () => (session ? sessionFile(session, GIF_FILE) : renderStripGif(template, bursts, adjusts)), "gif");
+    download("gif", async () => (session ? sessionFile(session, GIF_FILE)! : renderStripGif(template, clips, adjusts)), "gif");
+  const videoBlob = session ? sessionFile(session, VIDEO_FILE) : undefined;
+  const handleDownloadVideo = () => videoBlob && download("video", async () => videoBlob, "mp4");
 
   const current = adjusts[selected] ?? DEFAULT_ADJUST;
 
@@ -284,8 +297,15 @@ export default function EditStage({
               <ul className="status-list">
                 <li className="ok">Saved on this laptop ({session.files.length} files)</li>
                 <li className={session.backup.status === "saved" ? "ok" : "warn"}>{BACKUP_LABELS[session.backup.status]}</li>
+                {session.video && (
+                  <li className={VIDEO_STATUS[session.video.status].cls} title={session.video.error}>
+                    {VIDEO_STATUS[session.video.status].text}
+                  </li>
+                )}
                 <li className={UPLOAD_STATUS[session.upload.status].cls} title={session.upload.lastError}>
-                  {UPLOAD_STATUS[session.upload.status].text}
+                  {session.video?.status === "making" && session.upload.status === "waiting"
+                    ? "Uploads to Google Drive once the video is ready"
+                    : UPLOAD_STATUS[session.upload.status].text}
                 </li>
               </ul>
             </section>
@@ -375,6 +395,11 @@ export default function EditStage({
               <button className="btn btn-link" onClick={handleDownloadGif} disabled={busy !== null}>
                 {busy === "gif" ? "Making GIF…" : "Download GIF"}
               </button>
+              {videoBlob && (
+                <button className="btn btn-link" onClick={handleDownloadVideo} disabled={busy !== null}>
+                  Download video
+                </button>
+              )}
             </div>
           </section>
         </div>
