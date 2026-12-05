@@ -1,0 +1,325 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { BOOTH_CONFIG } from "@/config";
+import { templatePixelSize, type StripTemplate } from "@/templates";
+import { clampAdjust, DEFAULT_ADJUST, type PhotoAdjust } from "@/lib/strip/fit";
+import { renderStrip, renderStripToBlob, type Photo } from "@/lib/strip/render";
+import { PAPER_MODES, printStrip, type PaperMode } from "@/lib/print/printStrip";
+
+interface Props {
+  template: StripTemplate;
+  /** Templates the guest can switch between (all fit the captured photos). */
+  templates: StripTemplate[];
+  onTemplateChange: (id: string) => void;
+  photos: Photo[];
+  adjusts: PhotoAdjust[];
+  setAdjusts: Dispatch<SetStateAction<PhotoAdjust[]>>;
+  selected: number;
+  onSelect: (index: number) => void;
+  onRetake: (index: number) => void;
+  onStartOver: () => void;
+}
+
+const PREVIEW_SCALE = 0.3;
+
+/** Small live preview of a template filled with the guest's photos. */
+function TemplatePreview({ template, photos, adjusts }: { template: StripTemplate; photos: Photo[]; adjusts: PhotoAdjust[] }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const { width, height } = templatePixelSize(template);
+
+  useEffect(() => {
+    const ctx = ref.current!.getContext("2d")!;
+    ctx.setTransform(PREVIEW_SCALE, 0, 0, PREVIEW_SCALE, 0, 0);
+    renderStrip(ctx, template, photos, adjusts);
+  }, [template, photos, adjusts]);
+
+  return <canvas ref={ref} width={Math.round(width * PREVIEW_SCALE)} height={Math.round(height * PREVIEW_SCALE)} />;
+}
+
+export default function EditStage({
+  template,
+  templates,
+  onTemplateChange,
+  photos,
+  adjusts,
+  setAdjusts,
+  selected,
+  onSelect,
+  onRetake,
+  onStartOver,
+}: Props) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const dragRef = useRef<{ pointerId: number; slot: number; x: number; y: number } | null>(null);
+  const [copies, setCopies] = useState<number>(BOOTH_CONFIG.defaultCopies);
+  const [paper, setPaper] = useState<PaperMode>("single");
+  const [busy, setBusy] = useState<"print" | "download" | null>(null);
+  const [printed, setPrinted] = useState(false);
+
+  const { width, height } = templatePixelSize(template);
+  const thumbnails = useMemo(() => photos.map((p) => p.toDataURL("image/jpeg", 0.6)), [photos]);
+
+  useEffect(() => {
+    renderStrip(canvasRef.current!.getContext("2d")!, template, photos, adjusts, { selected });
+  }, [template, photos, adjusts, selected]);
+
+  // Latest values for the native listeners below without re-binding them.
+  const latest = useRef({ selected, photos, template });
+  useEffect(() => {
+    latest.current = { selected, photos, template };
+  });
+
+  const update = (index: number, change: (a: PhotoAdjust) => PhotoAdjust) => {
+    const { photos, template } = latest.current;
+    setAdjusts((prev) =>
+      prev.map((a, i) => (i === index ? clampAdjust(photos[i], template.slots[i], change(a)) : a)),
+    );
+  };
+
+  /** Converts a pointer position to template pixels and the slot under it. */
+  const locate = (clientX: number, clientY: number) => {
+    const canvas = canvasRef.current!;
+    const rect = canvas.getBoundingClientRect();
+    const scale = canvas.width / rect.width;
+    const x = (clientX - rect.left) * scale;
+    const y = (clientY - rect.top) * scale;
+    const slot = latest.current.template.slots.findIndex(
+      (s) => x >= s.x && x <= s.x + s.width && y >= s.y && y <= s.y + s.height,
+    );
+    return { scale, slot };
+  };
+
+  // Wheel must be a non-passive native listener to prevent page zoom on pinch.
+  useEffect(() => {
+    const canvas = canvasRef.current!;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const { scale, slot } = locate(e.clientX, e.clientY);
+      const index = slot >= 0 ? slot : latest.current.selected;
+      if (slot >= 0) onSelect(slot);
+      if (e.ctrlKey) {
+        // Trackpad pinch (and ctrl + mouse wheel) zooms.
+        update(index, (a) => ({ ...a, zoom: a.zoom * Math.exp(-e.deltaY * 0.01) }));
+      } else {
+        // Two-finger scroll pans.
+        update(index, (a) => ({ ...a, panX: a.panX - e.deltaX * scale, panY: a.panY - e.deltaY * scale }));
+      }
+    };
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+    return () => canvas.removeEventListener("wheel", onWheel);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reads live values via `latest`
+  }, []);
+
+  // Arrow keys nudge, +/- zoom the selected photo.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      const step = e.shiftKey ? 40 : 8;
+      const moves: Record<string, (a: PhotoAdjust) => PhotoAdjust> = {
+        ArrowLeft: (a) => ({ ...a, panX: a.panX - step }),
+        ArrowRight: (a) => ({ ...a, panX: a.panX + step }),
+        ArrowUp: (a) => ({ ...a, panY: a.panY - step }),
+        ArrowDown: (a) => ({ ...a, panY: a.panY + step }),
+        "+": (a) => ({ ...a, zoom: a.zoom + 0.05 }),
+        "=": (a) => ({ ...a, zoom: a.zoom + 0.05 }),
+        "-": (a) => ({ ...a, zoom: a.zoom - 0.05 }),
+      };
+      const move = moves[e.key];
+      if (!move) return;
+      e.preventDefault();
+      update(latest.current.selected, move);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reads live values via `latest`
+  }, []);
+
+  const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const { slot } = locate(e.clientX, e.clientY);
+    if (slot < 0) return;
+    onSelect(slot);
+    dragRef.current = { pointerId: e.pointerId, slot, x: e.clientX, y: e.clientY };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const { scale } = locate(e.clientX, e.clientY);
+    const dx = (e.clientX - drag.x) * scale;
+    const dy = (e.clientY - drag.y) * scale;
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+    update(drag.slot, (a) => ({ ...a, panX: a.panX + dx, panY: a.panY + dy }));
+  };
+
+  const endDrag = () => {
+    dragRef.current = null;
+  };
+
+  const handlePrint = async () => {
+    setBusy("print");
+    try {
+      const blob = await renderStripToBlob(template, photos, adjusts);
+      await printStrip(blob, copies, paper, template);
+      setPrinted(true);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleDownload = async () => {
+    setBusy("download");
+    try {
+      const blob = await renderStripToBlob(template, photos, adjusts);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${template.id}-${new Date().toISOString().replace(/[:.]/g, "-")}.png`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const current = adjusts[selected] ?? DEFAULT_ADJUST;
+
+  return (
+    <div className="edit">
+      <div className="edit-preview">
+        <canvas
+          ref={canvasRef}
+          className="strip-canvas"
+          width={width}
+          height={height}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+        />
+      </div>
+
+      <aside className="edit-panel">
+        <div className="panel-scroll">
+          {templates.length > 1 && (
+            <section className="panel-section">
+              <h2 className="panel-title">Choose a template</h2>
+              <div className="template-choices" role="radiogroup" aria-label="Template">
+                {templates.map((t) => (
+                  <button
+                    key={t.id}
+                    role="radio"
+                    aria-checked={t.id === template.id}
+                    className={`template-choice ${t.id === template.id ? "selected" : ""}`}
+                    onClick={() => onTemplateChange(t.id)}
+                  >
+                    <TemplatePreview template={t} photos={photos} adjusts={adjusts} />
+                    <span>{t.name}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <section className="panel-section">
+            <h2 className="panel-title">Adjust photos</h2>
+            <p className="panel-hint">Drag a photo to move it. Pinch or use the slider to zoom.</p>
+            <div className="thumbs">
+              {thumbnails.map((src, i) => (
+                <button
+                  key={i}
+                  className={`thumb ${i === selected ? "selected" : ""}`}
+                  onClick={() => onSelect(i)}
+                  aria-label={`Select photo ${i + 1}`}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element -- local data URL */}
+                  <img src={src} alt="" />
+                  <span>{i + 1}</span>
+                </button>
+              ))}
+            </div>
+
+            <label className="field">
+              <span className="field-label">
+                Zoom <output>{Math.round(current.zoom * 100)}%</output>
+              </span>
+              <input
+                type="range"
+                min={BOOTH_CONFIG.minZoom * 100}
+                max={BOOTH_CONFIG.maxZoom * 100}
+                value={Math.round(current.zoom * 100)}
+                onChange={(e) => update(selected, (a) => ({ ...a, zoom: Number(e.target.value) / 100 }))}
+              />
+            </label>
+
+            <div className="row">
+              <button className="btn btn-ghost" onClick={() => update(selected, () => DEFAULT_ADJUST)}>
+                Reset photo {selected + 1}
+              </button>
+              <button className="btn btn-ghost" onClick={() => onRetake(selected)}>
+                Retake photo {selected + 1}
+              </button>
+            </div>
+          </section>
+
+          <section className="panel-section">
+            <h2 className="panel-title">Print settings</h2>
+            <fieldset className="field">
+              <legend className="field-label">Paper</legend>
+              {PAPER_MODES.map((m) => (
+                <label key={m.id} className={`radio ${paper === m.id ? "checked" : ""}`}>
+                  <input type="radio" name="paper" checked={paper === m.id} onChange={() => setPaper(m.id)} />
+                  <span>
+                    <strong>{m.label(template)}</strong>
+                    <small>{m.hint}</small>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+            <button className="btn btn-link" onClick={handleDownload} disabled={busy !== null}>
+              {busy === "download" ? "Preparing…" : "Download PNG"}
+            </button>
+          </section>
+        </div>
+
+        {/* Always visible, so the main action never scrolls out of view. */}
+        <div className="panel-footer">
+          <span className="field-label">
+            Copies <span>max {BOOTH_CONFIG.maxCopies}</span>
+          </span>
+          <div className="print-row">
+            <div className="stepper">
+              <button
+                className="btn btn-ghost"
+                onClick={() => setCopies((c) => Math.max(1, c - 1))}
+                disabled={copies <= 1}
+                aria-label="Fewer copies"
+              >
+                −
+              </button>
+              <output className="stepper-value" aria-label="Copies">
+                {copies}
+              </output>
+              <button
+                className="btn btn-ghost"
+                onClick={() => setCopies((c) => Math.min(BOOTH_CONFIG.maxCopies, c + 1))}
+                disabled={copies >= BOOTH_CONFIG.maxCopies}
+                aria-label="More copies"
+              >
+                +
+              </button>
+            </div>
+            <button className="btn btn-primary btn-lg print-button" onClick={handlePrint} disabled={busy !== null}>
+              {busy === "print" ? "Opening…" : `Print ${copies} ${copies === 1 ? "copy" : "copies"}`}
+            </button>
+          </div>
+          {printed && <p className="panel-note">Print dialog closed. Ready for the next guest?</p>}
+          <button className={`btn btn-block ${printed ? "btn-primary" : "btn-ghost"}`} onClick={onStartOver}>
+            New session
+          </button>
+        </div>
+      </aside>
+    </div>
+  );
+}

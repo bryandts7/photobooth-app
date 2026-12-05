@@ -1,36 +1,74 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Unshakable Army Photobooth
 
-## Getting Started
+A browser photo booth for the MacBook's built-in camera. It captures 3 photos, composes them into a 2×6″ strip, lets you adjust each photo, and prints up to 5 copies.
 
-First, run the development server:
+## Run it
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000 in **Google Chrome** and allow camera access.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+For development without a camera, open http://localhost:3000/?fakeCamera for an animated test feed.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Session flow
 
-## Learn More
+1. **Start**: press the button, Space, or Enter (a USB button or presenter clicker works).
+2. **Capture**: 3 shots with a 3-second countdown each. The dashed guide shows the part of the frame that fills the photo slot.
+3. **Choose a template**: every template is previewed with the guest's own photos. Pick one; photos and adjustments carry over when switching.
+4. **Adjust**: click a photo in the strip to select it, then:
+   - drag to move it
+   - pinch, use the slider, or press `+`/`-` to zoom
+   - use the arrow keys to nudge (Shift for bigger steps)
+   - use **Reset** or **Retake** to redo a single photo
+5. **Print**: choose 1–5 copies and a paper layout, then print. **New session** resets for the next guest.
 
-To learn more about Next.js, take a look at the following resources:
+## Printing
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Copies are printed as separate pages, so the count set in the booth is what gets printed. Leave the print dialog's own copies field at 1.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| Paper option | Use for |
+| --- | --- |
+| 2×6 in strip | Printers loaded with 2×6 strip paper (one strip per page). |
+| 4×6 in sheet, 2 strips | Regular 4×6 photo paper, cut down the middle; also DNP-style printers with a 2″ cut. 5 copies = 3 sheets. |
 
-## Deploy on Vercel
+In the Chrome print dialog, pick the paper size that matches, set **Margins: None**, and turn off **Headers and footers**.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+**Unattended booth:** launch Chrome with `--kiosk-printing` to skip the dialog and print straight to the default printer:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+open -a "Google Chrome" --args --kiosk-printing --kiosk http://localhost:3000
+```
+
+## Configuration
+
+Countdown length, review time, mirroring, zoom range, and the copy limit are set in [`src/config.ts`](src/config.ts).
+
+## Templates
+
+The booth uses **Faithful Through Every Season** (`src/templates/faithful-2026.ts`), whose artwork is the picture `public/templates/faithful-through-every-season.webp`. Photos are drawn into the three placeholder boxes of the artwork.
+
+To change the artwork, replace that file with a new export of the same layout. If the boxes move, update the `slots` coordinates (pixels on a 600×1800 strip) in `faithful-2026.ts`.
+
+### Adding another template
+
+1. Export the artwork at 2×6″ (600×1800 px or larger, same 1:3 shape) with blank boxes where the photos go, and put it in `public/templates/`.
+2. Copy `faithful-2026.ts`, give it a unique `id` and `name`, point `backgroundImage` at the new file, and set the three `slots` to the boxes' positions on a 600×1800 strip (add 1–2 px on each side so no box edge shows).
+3. Register it in `TEMPLATES` in [`src/templates/index.ts`](src/templates/index.ts).
+
+With more than one template registered, guests choose between them in the editor after taking their photos. Templates can also be drawn in code with `drawBackground`/`drawOverlay`; `christmas-2026.ts` and `winter-night.ts` are examples (no longer registered).
+
+## Project layout
+
+```
+src/
+  app/                    Next.js layout, page, global styles
+  components/booth/       Booth (state machine), CaptureStage, EditStage
+  lib/camera/             useCamera hook, fake camera for dev
+  lib/strip/              fit math (zoom/pan clamping) and the canvas renderer
+  lib/print/              print document builder
+  templates/              strip templates and drawing helpers
+  config.ts               booth settings
+```

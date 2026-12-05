@@ -1,0 +1,185 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { BOOTH_CONFIG } from "@/config";
+import type { StripTemplate } from "@/templates";
+import type { Photo } from "@/lib/strip/render";
+import { beep, shutter } from "@/lib/sound";
+
+export interface CapturedShot {
+  index: number;
+  photo: Photo;
+}
+
+interface Props {
+  stream: MediaStream;
+  template: StripTemplate;
+  /** Slot indexes to fill, in order. All slots for a new session, one for a retake. */
+  slotIndexes: number[];
+  autoStart: boolean;
+  onComplete: (shots: CapturedShot[]) => void;
+  onCancel?: () => void;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function grabFrame(video: HTMLVideoElement): Photo {
+  const canvas = document.createElement("canvas");
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  const ctx = canvas.getContext("2d")!;
+  if (BOOTH_CONFIG.mirrorPhotos) {
+    ctx.translate(canvas.width, 0);
+    ctx.scale(-1, 1);
+  }
+  ctx.drawImage(video, 0, 0);
+  return canvas;
+}
+
+export default function CaptureStage({
+  stream,
+  template,
+  slotIndexes,
+  autoStart,
+  onComplete,
+  onCancel,
+}: Props) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const aliveRef = useRef(true);
+  const runningRef = useRef(false);
+
+  const [running, setRunning] = useState(false);
+  const [shot, setShot] = useState(0);
+  const [count, setCount] = useState<number | null>(null);
+  const [flashKey, setFlashKey] = useState(0);
+  const [review, setReview] = useState<string | null>(null);
+  const [videoAspect, setVideoAspect] = useState(16 / 9);
+
+  const isRetake = slotIndexes.length === 1 && template.slots.length > 1;
+  const slot = template.slots[slotIndexes[shot]] ?? template.slots[0];
+  const slotAspect = slot.width / slot.height;
+
+  useEffect(() => {
+    const video = videoRef.current!;
+    video.srcObject = stream;
+    void video.play().catch(() => undefined);
+  }, [stream]);
+
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+    };
+  }, []);
+
+  const run = useCallback(async () => {
+    if (runningRef.current) return;
+    runningRef.current = true;
+    setRunning(true);
+
+    const shots: CapturedShot[] = [];
+    for (let k = 0; k < slotIndexes.length; k++) {
+      setShot(k);
+      setReview(null);
+      for (let n = BOOTH_CONFIG.countdownSeconds; n > 0; n--) {
+        if (!aliveRef.current) return;
+        setCount(n);
+        beep(880);
+        await sleep(1000);
+      }
+      if (!aliveRef.current) return;
+      setCount(null);
+
+      const photo = grabFrame(videoRef.current!);
+      shutter();
+      setFlashKey((f) => f + 1);
+      shots.push({ index: slotIndexes[k], photo });
+      setReview(photo.toDataURL("image/jpeg", 0.85));
+      await sleep(BOOTH_CONFIG.reviewMs);
+    }
+    if (aliveRef.current) onComplete(shots);
+  }, [slotIndexes, onComplete]);
+
+  useEffect(() => {
+    if (autoStart) void run();
+  }, [autoStart, run]);
+
+  // Space / Enter start the session so a USB button or presenter clicker works.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (runningRef.current) return;
+      if (e.key === " " || e.key === "Enter") {
+        e.preventDefault();
+        void run();
+      } else if (e.key === "Escape" && onCancel) {
+        onCancel();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [run, onCancel]);
+
+  return (
+    <div className="capture">
+      <div className="capture-area">
+        <div className="camera-frame" style={{ "--video-ar": videoAspect } as CSSProperties}>
+          <video
+            ref={videoRef}
+            className="camera-video"
+            muted
+            playsInline
+            autoPlay
+            onLoadedMetadata={(e) => {
+              const v = e.currentTarget;
+              if (v.videoWidth && v.videoHeight) setVideoAspect(v.videoWidth / v.videoHeight);
+            }}
+          />
+          {review && (
+            // eslint-disable-next-line @next/next/no-img-element -- local data URL
+            <img className="camera-review" src={review} alt={`Photo ${shot + 1}`} />
+          )}
+          <div className="camera-guide" style={{ aspectRatio: slotAspect }} />
+          {count !== null && (
+            <div key={`count-${count}`} className="countdown">
+              {count}
+            </div>
+          )}
+          {flashKey > 0 && <div key={`flash-${flashKey}`} className="flash" />}
+        </div>
+      </div>
+
+      <div className="capture-hud">
+        {running ? (
+          <div className="progress">
+            {slotIndexes.map((slotIndex, k) => (
+              <span key={slotIndex} className={`progress-dot ${k < shot || (k === shot && review) ? "done" : k === shot ? "active" : ""}`} />
+            ))}
+            <span className="progress-label">
+              {isRetake ? `Retaking photo ${slotIndexes[0] + 1}` : `Photo ${shot + 1} of ${slotIndexes.length}`}
+            </span>
+          </div>
+        ) : (
+          <div className="idle">
+            <h1 className="idle-title">{isRetake ? `Retake photo ${slotIndexes[0] + 1}` : BOOTH_CONFIG.eventName}</h1>
+            <p className="idle-sub">
+              {isRetake
+                ? "Get ready for one more shot."
+                : `${slotIndexes.length} photos · ${BOOTH_CONFIG.countdownSeconds}-second countdown before each`}
+            </p>
+            <div className="idle-actions">
+              <button className="btn btn-primary btn-xl" onClick={() => void run()} autoFocus>
+                {isRetake ? "Take photo" : "Start"}
+              </button>
+              {onCancel && (
+                <button className="btn btn-ghost" onClick={onCancel}>
+                  Cancel
+                </button>
+              )}
+            </div>
+            <p className="idle-hint">or press Space</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
