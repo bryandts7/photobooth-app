@@ -236,6 +236,32 @@ input[type="range"] {
   border: 1px solid var(--border);
   border-radius: 10px;
 }
+.steps {
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+.steps strong {
+  color: var(--text);
+}
+.calibration-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.calibration-grid .text-input {
+  width: 100%;
+  text-transform: none;
+}
+@media (max-width: 640px) {
+  .calibration-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .admin-subtitle {
   font-size: 15px;
   margin-top: 6px;

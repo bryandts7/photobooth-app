@@ -5,7 +5,7 @@ import { BOOTH_CONFIG } from "@/config";
 import { templatePixelSize, type StripTemplate } from "@/templates";
 import { clampAdjust, DEFAULT_ADJUST, type PhotoAdjust } from "@/lib/strip/fit";
 import { renderStrip, renderStripToBlob, type Photo } from "@/lib/strip/render";
-import { PAPER_MODES, printStrip, type PaperMode } from "@/lib/print/printStrip";
+import { PAPER_MODES, printStrip, rememberedPaper, rememberPaper, type PaperMode } from "@/lib/print/printStrip";
 import { renderStripGif } from "@/lib/gif/stripGif";
 import { addStoryVideo, finishSession, GIF_FILE, sessionFile, STRIP_FILE, VIDEO_FILE } from "@/lib/session/finish";
 import { onSessionChange } from "@/lib/session/events";
@@ -83,7 +83,7 @@ export default function EditStage({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const dragRef = useRef<{ pointerId: number; slot: number; x: number; y: number } | null>(null);
   const [copies, setCopies] = useState<number>(BOOTH_CONFIG.defaultCopies);
-  const [paper, setPaper] = useState<PaperMode>("single");
+  const [paper, setPaper] = useState<PaperMode>(rememberedPaper);
   const [busy, setBusy] = useState<"finish" | "print" | "download" | "gif" | "video" | null>(null);
   const [printed, setPrinted] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -380,7 +380,15 @@ export default function EditStage({
               <legend className="field-label">Paper</legend>
               {PAPER_MODES.map((m) => (
                 <label key={m.id} className={`radio ${paper === m.id ? "checked" : ""}`}>
-                  <input type="radio" name="paper" checked={paper === m.id} onChange={() => setPaper(m.id)} />
+                  <input
+                    type="radio"
+                    name="paper"
+                    checked={paper === m.id}
+                    onChange={() => {
+                      setPaper(m.id);
+                      rememberPaper(m.id);
+                    }}
+                  />
                   <span>
                     <strong>{m.label(template)}</strong>
                     <small>{m.hint}</small>

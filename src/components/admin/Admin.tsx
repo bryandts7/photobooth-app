@@ -21,6 +21,7 @@ import {
 import { folderUrl } from "@/lib/drive/drive";
 import { uploadNow } from "@/lib/drive/uploader";
 import DriveSettings from "./DriveSettings";
+import PrintSettings from "./PrintSettings";
 
 const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 const sessionSize = (s: SessionRecord) => s.files.reduce((n, f) => n + f.blob.size, 0);
@@ -126,6 +127,8 @@ export default function Admin() {
       </section>
 
       <DriveSettings onChange={() => void refresh()} />
+
+      <PrintSettings />
 
       <section className="admin-card">
         <h2 className="panel-title">Backup folder</h2>
