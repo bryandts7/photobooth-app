@@ -566,13 +566,13 @@ input[type="range"] {
 /* ---------- Edit ---------- */
 
 .template-choices {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: 12px;
-  overflow-x: auto;
   padding: 2px;
 }
 .template-choice {
-  flex: none;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -586,6 +586,10 @@ input[type="range"] {
   border: 2px solid transparent;
   border-radius: 12px;
   cursor: pointer;
+}
+.template-choice span {
+  text-align: center;
+  line-height: 1.3;
 }
 .template-choice canvas {
   display: block;

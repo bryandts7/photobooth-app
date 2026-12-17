@@ -61,9 +61,14 @@ Countdown length, review time, clip length and frame rate, GIF frames and size, 
 
 ## Templates
 
-The booth uses **Faithful Through Every Season** (`src/templates/faithful-2026.ts`), whose artwork is the picture `public/templates/faithful-through-every-season.webp`. Photos are drawn into the three placeholder boxes of the artwork.
+Guests choose a template in the editor after taking their photos. Each one is a picture with three placeholder boxes that the photos are drawn into:
 
-To change the artwork, replace that file with a new export of the same layout. If the boxes move, update the `slots` coordinates (pixels on a 600×1800 strip) in `faithful-2026.ts`.
+| Template | Code | Artwork |
+| --- | --- | --- |
+| Faithful Through Every Season (default) | `src/templates/faithful-2026.ts` | `public/templates/faithful-through-every-season.webp` |
+| Forever in His Light | `src/templates/forever-in-his-light.ts` | `public/templates/forever-in-his-light.webp` |
+
+To change an artwork, replace its file with a new export of the same layout. If the boxes move, update the `slots` coordinates (pixels on a 600×1800 strip) in its code file; the `qr` spot sets where the QR code prints.
 
 ### Adding another template
 
