@@ -1,5 +1,5 @@
 import type { StripTemplate } from "@/templates";
-import { calibrationPageHtml, compensation, getCalibration, type Calibration } from "./calibration";
+import { calibrationPageHtml, compensation, getCalibration, type Calibration, type PageFormat } from "./calibration";
 
 export type PaperMode = "single" | "sheet" | "double";
 
@@ -7,7 +7,7 @@ export const PAPER_MODES: { id: PaperMode; label: (t: StripTemplate) => string; 
   {
     id: "single",
     label: (t) => `${t.size.widthIn}×${t.size.heightIn} in strip`,
-    hint: "One strip per page, for printers loaded with strip paper.",
+    hint: "One 2×6 page per strip: strip paper, or 4×6 paper where the printer puts it on the left.",
   },
   {
     id: "sheet",
@@ -69,10 +69,14 @@ async function edgeColour(image: Blob) {
 }
 
 /**
- * Builds the print document. Strip paper: one strip per page, as is. 4×6
- * sheets: the layout is shrunk and moved by the printer calibration, so the
- * borderless crop doesn't cut into the strip; the edge it leaves is filled
- * with the strip's own border colour (white under empty halves).
+ * Builds the print document: one page per strip (2×6) or per sheet (4×6).
+ *
+ * Each page is drawn to fit whatever area the print dialog leaves (paper size
+ * minus any margins), keeping its 2:6 or 4:6 shape, so custom margins shrink
+ * the print instead of pushing part of it onto a second page. Inside that,
+ * the layout is shrunk and moved by the printer calibration for this page
+ * size, so a borderless crop doesn't cut into the strip; the edge that leaves
+ * is filled with the strip's border colour (white under an empty half).
  */
 function buildPrintHtml(
   imageUrl: string,
@@ -87,9 +91,10 @@ function buildPrintHtml(
   const slots = paper === "single" ? 1 : 2;
   const pageWidth = w * slots;
   const pages = Math.ceil(copies / perPage);
-  const fix = paper === "single" ? { scale: 1, x: 0, y: 0 } : compensation(calibration, pageWidth, h);
+  const fix = compensation(calibration, pageWidth, h);
+  const pct = (v: number) => `${(v * 100).toFixed(4)}%`;
   // Behind a strip: its border colour; behind an empty half: white.
-  const background = paper === "sheet" ? `linear-gradient(to right, ${fill} 50%, #fff 50%)` : paper === "double" ? fill : "#fff";
+  const background = paper === "sheet" ? `linear-gradient(to right, ${fill} 50%, #fff 50%)` : fill;
 
   let body = "";
   let remaining = copies;
@@ -99,18 +104,20 @@ function buildPrintHtml(
       const printHere = s < perPage && remaining-- > 0;
       cells += printHere ? `<img src="${imageUrl}" alt="">` : `<div class="blank"></div>`;
     }
-    body += `<div class="page"><div class="content">${cells}</div></div>`;
+    body += `<div class="page"><div class="sheet"><div class="content">${cells}</div></div></div>`;
   }
 
   return `<!doctype html><html><head><meta charset="utf-8"><style>
     @page { size: ${pageWidth}in ${h}in; margin: 0; }
     html, body { margin: 0; padding: 0; background: #fff; }
-    .page { position: relative; width: ${pageWidth}in; height: ${h}in; overflow: hidden; break-after: page;
-            background: ${background}; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .page { width: 100%; height: 100vh; container-type: size; display: flex; align-items: center;
+            justify-content: center; overflow: hidden; break-after: page; }
     .page:last-child { break-after: auto; }
-    .content { position: absolute; left: 0; top: 0; width: ${pageWidth}in; height: ${h}in; display: flex;
-               transform-origin: 0 0; transform: translate(${fix.x}in, ${fix.y}in) scale(${fix.scale}); }
-    img, .blank { width: ${w}in; height: ${h}in; display: block; flex: none; }
+    .sheet { position: relative; aspect-ratio: ${pageWidth} / ${h}; width: min(100cqw, 100cqh * ${pageWidth / h});
+             overflow: hidden; background: ${background}; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .content { position: absolute; left: ${pct(fix.x)}; top: ${pct(fix.y)}; width: ${pct(fix.scale)};
+               height: ${pct(fix.scale)}; display: flex; }
+    .content > * { width: ${pct(1 / slots)}; height: 100%; display: block; flex: none; }
     .blank { background: #fff; }
   </style></head><body>${body}</body></html>`;
 }
@@ -152,11 +159,12 @@ async function printHtml(html: string, cleanup = () => {}) {
  */
 export async function printStrip(image: Blob, copies: number, paper: PaperMode, template: StripTemplate) {
   const url = URL.createObjectURL(image);
-  const [calibration, fill] = await Promise.all([getCalibration(), edgeColour(image)]);
+  const format: PageFormat = paper === "single" ? "strip" : "sheet";
+  const [calibration, fill] = await Promise.all([getCalibration(format), edgeColour(image)]);
   await printHtml(buildPrintHtml(url, copies, paper, template, calibration, fill), () => URL.revokeObjectURL(url));
 }
 
-/** Prints the 4×6 ruler page used to measure the borderless crop. */
-export async function printCalibrationPage() {
-  await printHtml(calibrationPageHtml());
+/** Prints the ruler page used to measure the borderless crop, at the given page size. */
+export async function printCalibrationPage(format: PageFormat) {
+  await printHtml(calibrationPageHtml(format));
 }

@@ -39,7 +39,7 @@ Copies are printed as separate pages, so the count set in the booth is what gets
 
 | Paper option | Use for |
 | --- | --- |
-| 2×6 in strip | Printers loaded with 2×6 strip paper (one strip per page). |
+| 2×6 in strip | One 2×6 page per strip: printers loaded with 2×6 strip paper, or 4×6 paper where the printer places it on the left. |
 | 4×6 in sheet, strip on the left | 4×6 photo paper, one copy per sheet on the left half; cut along the strip's edge. |
 | 4×6 in sheet, 2 strips | 4×6 photo paper, two copies side by side, cut down the middle; also DNP-style printers with a 2″ cut. 5 copies = 3 sheets. |
 
@@ -47,7 +47,7 @@ The booth remembers the last paper option on each laptop.
 
 In the Chrome print dialog, pick the paper size that matches, set **Margins: None**, and turn off **Headers and footers**.
 
-**Borderless inkjets (e.g. HP Smart Tank):** borderless printing enlarges the page slightly and often shifts it, so a few millimetres are cut off the edges. In **Booth settings → Printer (4×6 borderless)**, print the calibration page, read how many mm were cut on each edge, and save the four numbers. 4×6 prints on that laptop are then shrunk and moved to make up for it, with the leftover edge filled in the strip's border colour. On Windows, set the paper size (4×6) and borderless printing as defaults under the printer's **Printing preferences**, so Chrome's dialog uses them.
+**Borderless inkjets (e.g. HP Smart Tank):** borderless printing enlarges the page slightly and often shifts it, so a few millimetres are cut off the edges. In **Booth settings → Printer (borderless)**, pick the page size you print with (2×6 page, also when the printer places it on 4×6 paper, or 4×6 page), print the calibration page at that size, read how many mm were cut on each edge, and save the four numbers. Prints of that size on that laptop are then shrunk and moved to make up for it, with the leftover edge filled in the strip's border colour. Print with **Margins: None**: each page scales to fit the area the print dialog leaves, keeping its shape, so custom margins only make the strip smaller (they no longer push part of it onto a second page). On Windows, set the paper size and borderless printing as defaults under the printer's **Printing preferences**, so Chrome's dialog uses them.
 
 **Unattended booth:** launch Chrome with `--kiosk-printing` to skip the dialog and print straight to the default printer:
 
