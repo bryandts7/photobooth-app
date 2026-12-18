@@ -17,7 +17,7 @@ export const PAPER_MODES: { id: PaperMode; label: (t: StripTemplate) => string; 
   {
     id: "double",
     label: (t) => `${t.size.widthIn * 2}×${t.size.heightIn} in sheet, 2 strips`,
-    hint: "Two copies side by side, cut down the middle. Also for DNP-style 2″ cut.",
+    hint: "Each copy is one 4×6 sheet with the strip twice, side by side; cut down the middle. Also for DNP-style 2″ cut.",
   },
 ];
 
@@ -90,7 +90,8 @@ function buildPrintHtml(
   const perPage = paper === "double" ? 2 : 1;
   const slots = paper === "single" ? 1 : 2;
   const pageWidth = w * slots;
-  const pages = Math.ceil(copies / perPage);
+  // "2 strips": every copy is a whole sheet with the strip on both halves.
+  const pages = paper === "double" ? copies : Math.ceil(copies / perPage);
   const fix = compensation(calibration, pageWidth, h);
   const pct = (v: number) => `${(v * 100).toFixed(4)}%`;
   // Behind a strip: its border colour; behind an empty half: white.
@@ -101,7 +102,7 @@ function buildPrintHtml(
   for (let p = 0; p < pages; p++) {
     let cells = "";
     for (let s = 0; s < slots; s++) {
-      const printHere = s < perPage && remaining-- > 0;
+      const printHere = paper === "double" || (s < perPage && remaining-- > 0);
       cells += printHere ? `<img src="${imageUrl}" alt="">` : `<div class="blank"></div>`;
     }
     body += `<div class="page"><div class="sheet"><div class="content">${cells}</div></div></div>`;

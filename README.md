@@ -41,7 +41,7 @@ Copies are printed as separate pages, so the count set in the booth is what gets
 | --- | --- |
 | 2×6 in strip | One 2×6 page per strip: printers loaded with 2×6 strip paper, or 4×6 paper where the printer places it on the left. |
 | 4×6 in sheet, strip on the left | 4×6 photo paper, one copy per sheet on the left half; cut along the strip's edge. |
-| 4×6 in sheet, 2 strips | 4×6 photo paper, two copies side by side, cut down the middle; also DNP-style printers with a 2″ cut. 5 copies = 3 sheets. |
+| 4×6 in sheet, 2 strips | 4×6 photo paper, each copy one sheet with the strip twice side by side, cut down the middle; also DNP-style printers with a 2″ cut. 3 copies = 3 sheets = 6 strips. |
 
 The booth remembers the last paper option on each laptop.
 
